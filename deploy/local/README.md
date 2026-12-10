@@ -8,14 +8,27 @@ pwsh deploy/local/setup.ps1
 # ou: powershell -File deploy/local/setup.ps1
 ```
 
-Site e API: `https://localhost:18080` (somente loopback). Mailpit: `http://localhost:18025`. O setup cria um certificado temporário autoassinado em `deploy/local/.secrets/`; aceite a exceção do navegador para localhost. O login web usa cookie `__Host-cep-session` seguro. E-mail e senha do SystemAdmin ficam em `.secrets/admin_email` e `.secrets/admin_password`; nenhum segredo é versionado. A organização local tem slug `cep-local`. O setup é repetível e executa uma sincronização completa.
+Site e API: `https://localhost:18080` (somente loopback). Mailpit: `http://localhost:18025`. O setup cria um certificado temporário autoassinado em `deploy/local/.secrets/`; aceite a exceção do navegador para localhost. O login web usa cookie `__Host-cep-session` seguro. E-mail e senha do SystemAdmin ficam em `.secrets/admin_email` e `.secrets/admin_password`; os do ADM da organização ficam em `.secrets/org_admin_email` e `.secrets/org_admin_password`. Nenhum segredo é versionado. A organização **Conceito Engenharia** tem slug `cep-local`. O setup é repetível, executa uma sincronização completa, ativa o ADM pelo convite capturado no Mailpit e associa as 38 pessoas CLT por IDs externos encontrados pelo e-mail.
 
-Edite `tools/fake-sources/scenarios.json` para mudar os dados sem reiniciar o simulador. Cada requisição relê o arquivo. As chaves `-1` e `-2` em `overrides` referem-se, respectivamente, ao último e ao penúltimo dia útil anterior; `0` é hoje, caso seja dia útil. Sábados e domingos não produzem dados. Os campos `monday_minutes` e `vr_minutes` são durações em minutos; `null` representa ausência. `timer_running` deixa a sessão Monday de hoje aberta.
+Edite `tools/fake-sources/scenarios.json` para mudar nomes, e-mails, perfis ou a semente. Cada requisição relê o arquivo; o cache de itens Monday é invalidado pelo horário de modificação. Os 90 dias úteis anteriores e hoje (se útil) são gerados por `seed + id + data`, sem overrides manuais. A lista versionada `tools/fake-sources/holidays-bh.json` inclui os feriados de BH do orquestrador para 2027–2029 e as datas de 2026; fins de semana e feriados não produzem registros. Cada dia Monday tem 2–6 tarefas; o VR tem quatro batidas cujo total corresponde ao perfil. Ausência de fonte permanece ausência.
+
+Os 45 nomes e e-mails são fictícios (`@exemplo.test`): 38 CLT e 7 PJ. Perfis: pontual, esquecimento no Monday, excesso no Monday, hora extra, férias, falta pontual no VR, PJ regular, PJ irregular e PJ com dias mortos. Os IDs Monday 1001–1009 preservam Alice–Iris. A associação PJ usa o corpo futuro de T2 (`employmentType: "pj"`, só Monday) em um bloco `TODO`; HTTP 400 é esperado nesta base e não interrompe o setup. Nenhuma conta de colaborador é ativada automaticamente.
 
 ```powershell
 pwsh deploy/local/reset.ps1   # remove volumes e recria o ambiente
 docker compose -p cep-local down  # para; mantém volumes
 ```
+
+Para validar ao lado de `cep-local`, escolha projeto, portas e sub-rede exclusivos; `reset.ps1` passa os mesmos parâmetros ao setup e remove **somente** os volumes do projeto selecionado:
+
+```powershell
+$env:FRONT_DIR = 'C:\Users\LuizOtavio\source\repos\claude-cep\CEP-FRONT'
+powershell -File deploy/local/reset.ps1 -Project cep-t13 -HttpsPort 18081 -MailpitPort 18026 -Subnet 172.29.45.0/24 -IpRange 172.29.45.128/25 -ProxyIp 172.29.45.2
+```
+
+Os segredos desse projeto ficam em `.secrets/cep-t13/`. Para parar: `docker compose -p cep-t13 -f deploy/local/compose.yaml down --volumes`, com as variáveis `FRONT_DIR`, `POSTGRES_PASSWORD` e `HMAC_KEY` definidas para interpolação. O verificador da massa é `docker compose ... run --rm --entrypoint python fake-sources /app/check.py`.
+
+`setup.ps1 -ReuseImages` (ou `reset.ps1 -ReuseImages`) reutiliza imagens já construídas para repetir a validação quando o checkout do Front está em edição. A primeira execução ainda requer imagens existentes ou um build bem-sucedido.
 
 Após executar `setup.ps1`, o `docker compose down` também requer `FRONT_DIR`, `POSTGRES_PASSWORD` e `HMAC_KEY` no ambiente para interpolar o Compose; o script `reset.ps1` lê os valores em `.secrets/`. Para parar de forma simples: `docker compose -p cep-local down`.
 
