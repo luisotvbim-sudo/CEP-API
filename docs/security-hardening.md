@@ -34,6 +34,12 @@ Produção usa Compose separado, PostgreSQL sem porta pública, credenciais owne
 
 Migrations são explícitas e versionadas. Backup deve ser validado antes da troca e rollback exige schema compatível; voltar imagem não desfaz migration. Backup externo e restauração precisam ser comprovados, inclusive chaves de proteção/assinatura. Monitor local não equivale a alerta externo ou auto recuperação.
 
+## Atualização de dependências de 10/12/2026
+
+Para tratar GHSA-jhxf-6qff-p2jg e GHSA-47j5-f64q-w7xc, os pacotes Microsoft e System da família 10.0.x declarados em `Directory.Packages.props` foram alinhados em 10.0.16. `Microsoft.Bcl.Cryptography`, antes transitivo em 10.0.2 via IdentityModel, recebe pin central em 10.0.16. NuGetAudit permanece ativo. A mudança não altera contrato HTTP, código de aplicação nem schema.
+
+Na branch `feature/reestruturacao-t12`, base `dcff0ed`, o build da solução teve 0 avisos e 0 erros; a auditoria de pacotes diretos e transitivos não apontou vulnerabilidades; passaram 145 testes unitários e 98 de integração com PostgreSQL via Testcontainers. Estes resultados não afirmam publicação ou estado do runtime implantado.
+
 ## Validação de mudança
 
 Conforme impacto, verificar unidades, integração com PostgreSQL real, isolamento, autorização revogada, concorrência, replay, rollback transacional da outbox, retentativas, proxy e HTTPS, migrations com papel runtime limitado e modelo sem migration pendente. Consulte comandos no [README](../README.md) e stack descartável no [deploy](../deploy/README.md).
