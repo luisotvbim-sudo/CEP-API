@@ -111,7 +111,12 @@ public sealed record WorkforcePersonHistoryResponse(
     string DisplayName,
     string Email,
     IReadOnlyCollection<WorkforceTimeRecordResponse> Records,
-    IReadOnlyCollection<TimeAnalysisDay> Days);
+    IReadOnlyCollection<TimeAnalysisDay> Days,
+    DateTimeOffset? AtualizadoEm = null);
+
+public sealed record WorkforceSourceStatusResponse(ExternalWorkforceSource Source,
+    DateTimeOffset? LastSuccessfulAt, DateTimeOffset? LastAttemptAt,
+    WorkforceSyncStatus? Status, string? ErrorCode, string? ErrorMessage, string? GraphqlCode);
 
 public sealed record WorkforceAdminHistoryResponse(
     DateOnly From,
@@ -151,11 +156,14 @@ public interface IWorkforceDirectorySyncService
         Guid requestedByUserId,
         bool fullRefresh,
         IReadOnlyCollection<Guid>? visibleUserIds,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        int? days = null,
+        DateTimeOffset? automaticSlot = null);
 }
 
 public sealed class ExternalDirectoryException(string code, string message, Exception? innerException = null)
     : Exception(message, innerException)
 {
     public string Code { get; } = code;
+    public string? SourceErrorCode { get; init; }
 }

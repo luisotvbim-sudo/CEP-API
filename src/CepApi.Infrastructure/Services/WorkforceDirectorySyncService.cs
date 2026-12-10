@@ -26,9 +26,44 @@ internal sealed class WorkforceDirectorySyncService(
         Guid requestedByUserId,
         bool fullRefresh,
         IReadOnlyCollection<Guid>? visibleUserIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? days = null,
+        DateTimeOffset? automaticSlot = null)
     {
+        // A session lock serializes every API instance, including manual and worker runs.
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        var acquired = false;
+        try
+        {
+            acquired = await db.Database.SqlQueryRaw<bool>(
+                "SELECT pg_try_advisory_lock(718930113) AS \"Value\"").SingleAsync(cancellationToken);
+            if (!acquired) throw AlreadyRunning();
+            return await SynchronizeLockedAsync(organizationId, requestedByUserId, fullRefresh,
+                visibleUserIds, cancellationToken, days, automaticSlot);
+        }
+        finally
+        {
+            if (acquired)
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock(718930113)", CancellationToken.None);
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private async Task<WorkforceSyncBatch> SynchronizeLockedAsync(
+        Guid organizationId, Guid requestedByUserId, bool fullRefresh,
+        IReadOnlyCollection<Guid>? visibleUserIds, CancellationToken cancellationToken, int? days,
+        DateTimeOffset? automaticSlot)
+    {
+        if (requestedByUserId == Guid.Empty)
+        {
+            var slot = automaticSlot ?? WorkforceSyncSchedule.CurrentSlot(clock.UtcNow, options?.Value ?? new());
+            if (slot is null || await db.WorkforceSyncBatches.AsNoTracking().AnyAsync(x =>
+                    x.OrganizationId == organizationId && x.RequestedByUserId == Guid.Empty &&
+                    x.StartedAt >= slot.Value, cancellationToken))
+                throw new ExternalDirectoryException("sync_slot_consumed", "The current automatic synchronization slot was already processed.");
+        }
         var bootstrap = !fullRefresh && visibleUserIds is null &&
+            !await db.WorkforcePeople.AnyAsync(x => x.OrganizationId == organizationId, cancellationToken) &&
             await db.ExternalWorkforceIdentities.AsNoTracking()
                 .Where(x => x.OrganizationId == organizationId).Select(x => x.Source).Distinct()
                 .CountAsync(cancellationToken) < Enum.GetValues<ExternalWorkforceSource>().Length;
@@ -36,14 +71,16 @@ internal sealed class WorkforceDirectorySyncService(
         var targetIds = refreshDirectory
             ? null
             : await LoadTargetExternalIdsAsync(organizationId, visibleUserIds, cancellationToken);
-        if (targetIds is not null && targetIds.Values.Any(ids => ids.Length == 0))
+        if (targetIds is not null && targetIds[ExternalWorkforceSource.Monday].Length == 0 && visibleUserIds is not null)
             throw new ExternalDirectoryException("sync_scope_empty",
-                "Associated active workforce identities from both sources are required for this synchronization.");
+                "An active Monday association is required for this synchronization.");
 
         await CompleteInterruptedBatchesAsync(organizationId, cancellationToken);
         var batch = await StartBatchAsync(organizationId, requestedByUserId, cancellationToken);
 
         var period = WorkforceHistoryPolicy.SyncPeriod(clock.UtcNow, refreshDirectory);
+        if (days is > 0 and <= WorkforceHistoryPolicy.ManualSyncDays)
+            period.From = period.To.AddDays(1 - days.Value);
         using var fetchCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var budgets = batch.Sources.ToDictionary(run => run.Source, _ =>
         {
@@ -63,6 +100,13 @@ internal sealed class WorkforceDirectorySyncService(
                 {
                     idsBySource[run.Source] = targetIds![run.Source];
                     run.CompleteSnapshot = true;
+                    if (idsBySource[run.Source].Length == 0)
+                    {
+                        run.Status = WorkforceSyncStatus.Succeeded;
+                        run.CompletedAt = clock.UtcNow;
+                        await db.SaveChangesAsync(cancellationToken);
+                        continue;
+                    }
                 }
                 StartFetch(run, refreshDirectory);
             }
@@ -83,16 +127,30 @@ internal sealed class WorkforceDirectorySyncService(
                         await db.SaveChangesAsync(cancellationToken);
                         idsBySource[run.Source] = directory.Identities.Where(x => x.IsActive)
                             .Select(x => x.ExternalId.Trim()).Distinct(StringComparer.Ordinal).ToArray();
+                        if (await db.WorkforcePeople.AnyAsync(x => x.OrganizationId == organizationId, cancellationToken))
+                            idsBySource[run.Source] = (await LoadTargetExternalIdsAsync(
+                                organizationId, visibleUserIds, cancellationToken))[run.Source];
+                        if (idsBySource[run.Source].Length == 0)
+                        {
+                            run.Status = WorkforceSyncStatus.Succeeded;
+                            run.CompletedAt = clock.UtcNow;
+                            await db.SaveChangesAsync(cancellationToken);
+                            continue;
+                        }
                         StartFetch(run, directory: false);
                         continue;
                     }
                     await snapshotWriter.ApplyTimeAsync(organizationId, run, outcome.Time!,
                         idsBySource[run.Source], cancellationToken);
                     run.Status = WorkforceSyncStatus.Succeeded;
+                    if (outcome.Time!.Complete)
+                        await RecordCoverageAsync(organizationId, run.Source, idsBySource[run.Source],
+                            outcome.Time.From, outcome.Time.To, visibleUserIds, cancellationToken);
                 }
                 catch (ExternalDirectoryException error)
                 {
-                    MarkFailed(run, error.Code, error.Message, run.ReceivedCount > 0);
+                    MarkFailed(run, error.SourceErrorCode is null ? error.Code :
+                        $"{error.Code}:{error.SourceErrorCode}", error.Message, run.ReceivedCount > 0);
                     logger?.LogWarning("Workforce source {Source} failed with {Code}", run.Source, error.Code);
                 }
                 run.CompletedAt = clock.UtcNow;
@@ -252,7 +310,10 @@ internal sealed class WorkforceDirectorySyncService(
         IReadOnlyCollection<Guid>? visibleUserIds,
         CancellationToken cancellationToken)
     {
-        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId);
+        // TODO junção T2: replace this single eligibility filter with T2's removal/type fields.
+        // Until then, disabled accounts are removed and an absent VR association means PJ.
+        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId &&
+            (x.UserId == null || db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active)));
         if (visibleUserIds is not null)
         {
             var userIds = visibleUserIds.ToArray();
@@ -260,7 +321,7 @@ internal sealed class WorkforceDirectorySyncService(
         }
 
         var mondayIds = people.Select(x => x.MondayIdentityId);
-        var vrMaisIds = people.Select(x => x.VrMaisIdentityId);
+        var vrMaisIds = people.Where(x => x.VrMaisIdentityId != Guid.Empty).Select(x => x.VrMaisIdentityId);
         var activeIdentities = await db.ExternalWorkforceIdentities.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && x.IsActive &&
                 (x.Source == ExternalWorkforceSource.Monday && mondayIds.Contains(x.Id) ||
@@ -272,6 +333,29 @@ internal sealed class WorkforceDirectorySyncService(
             source => source,
             source => activeIdentities.Where(x => x.Source == source).Select(x => x.ExternalId)
                 .Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    private async Task RecordCoverageAsync(Guid organizationId, ExternalWorkforceSource source,
+        string[] externalIds, DateOnly from, DateOnly to, IReadOnlyCollection<Guid>? visibleUserIds,
+        CancellationToken cancellationToken)
+    {
+        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId &&
+            (x.UserId == null || db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active)));
+        if (visibleUserIds is not null)
+        {
+            var ids = visibleUserIds.ToArray();
+            people = people.Where(x => x.UserId != null && ids.Contains(x.UserId.Value));
+        }
+        people = source == ExternalWorkforceSource.Monday
+            ? people.Where(x => externalIds.Contains(x.MondayIdentity.ExternalId))
+            : people.Where(x => x.VrMaisIdentityId != Guid.Empty && externalIds.Contains(x.VrMaisIdentity.ExternalId));
+        var personIds = await people.Select(x => x.Id).ToArrayAsync(cancellationToken);
+        foreach (var personId in personIds)
+            db.WorkforceSyncPersonCoverages.Add(new WorkforceSyncPersonCoverage
+            {
+                OrganizationId = organizationId, WorkforcePersonId = personId, Source = source,
+                CoverageFrom = from, CoverageTo = to, CompletedAt = clock.UtcNow
+            });
     }
 
     private Task<bool> HasRunningBatchAsync(Guid organizationId, CancellationToken cancellationToken)

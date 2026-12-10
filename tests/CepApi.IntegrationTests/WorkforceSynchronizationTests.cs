@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using CepApi.Application;
 using CepApi.Domain;
 using CepApi.Infrastructure.Persistence;
@@ -255,6 +256,133 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         Assert.Equal(WorkforceSyncStatus.Succeeded, retry.Status);
     }
 
+    [Fact]
+    public async Task Personal_sync_fetches_only_its_owner_and_excludes_disabled_accounts()
+    {
+        var owner = await fixture.CreateUserAsync();
+        var removed = await fixture.CreateUserAsync(organizationId: owner.OrganizationId);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var (user, externalId) in new[] { (owner, "42"), (removed, "84") })
+        {
+            db.WorkforcePeople.Add(new WorkforcePerson
+            {
+                OrganizationId = owner.OrganizationId!.Value, UserId = user.Id,
+                DisplayName = externalId, Email = user.Email!, CreatedByUserId = owner.Id,
+                MondayIdentity = new() { OrganizationId = owner.OrganizationId.Value,
+                    Source = ExternalWorkforceSource.Monday, ExternalId = externalId, DisplayName = externalId },
+                VrMaisIdentity = new() { OrganizationId = owner.OrganizationId.Value,
+                    Source = ExternalWorkforceSource.VrMais, ExternalId = externalId, DisplayName = externalId }
+            });
+        }
+        db.Users.Single(x => x.Id == removed.Id).Status = UserStatus.Suspended;
+        await db.SaveChangesAsync(Ct);
+        var sources = Sources();
+        var service = Service(db, new TestClock(), sources);
+        await service.SynchronizeAsync(owner.OrganizationId!.Value, owner.Id, false, [owner.Id], Ct, 1);
+        Assert.All(sources, source => Assert.Equal(["42"], source.RequestedIds));
+        await service.SynchronizeAsync(owner.OrganizationId!.Value, owner.Id, false, null, Ct);
+        Assert.All(sources, source => Assert.Equal(["42"], source.RequestedIds));
+        Assert.Equal(4, await db.WorkforceSyncPersonCoverages.CountAsync(x =>
+            x.OrganizationId == owner.OrganizationId, Ct));
+    }
+
+    [Fact]
+    public async Task Concurrent_instances_use_one_postgres_sync_lock()
+    {
+        var owner = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        await using var firstScope = fixture.Factory.Services.CreateAsyncScope();
+        await using var secondScope = fixture.Factory.Services.CreateAsyncScope();
+        var sources = Sources();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sources[0].WaitForTime = async token =>
+        {
+            started.TrySetResult();
+            await release.Task.WaitAsync(token);
+        };
+        var first = Service(firstScope.ServiceProvider.GetRequiredService<AppDbContext>(), new TestClock(), sources)
+            .SynchronizeAsync(owner.OrganizationId!.Value, owner.Id, true, null, Ct);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            var second = Service(secondScope.ServiceProvider.GetRequiredService<AppDbContext>(), new TestClock(), sources);
+            var error = await Assert.ThrowsAsync<ExternalDirectoryException>(() =>
+                second.SynchronizeAsync(owner.OrganizationId.Value, owner.Id, true, null, Ct));
+            Assert.Equal("sync_already_running", error.Code);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await first;
+        }
+    }
+
+    [Fact]
+    public async Task Personal_refresh_returns_429_and_retry_after_during_cooldown()
+    {
+        var owner = await fixture.CreateUserAsync();
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.WorkforcePeople.Add(new WorkforcePerson
+            {
+                OrganizationId = owner.OrganizationId!.Value, UserId = owner.Id,
+                DisplayName = "member", Email = owner.Email!, CreatedByUserId = owner.Id,
+                MondayIdentity = new() { OrganizationId = owner.OrganizationId.Value,
+                    Source = ExternalWorkforceSource.Monday, ExternalId = "m", DisplayName = "member" },
+                VrMaisIdentity = new() { OrganizationId = owner.OrganizationId.Value,
+                    Source = ExternalWorkforceSource.VrMais, ExternalId = "v", DisplayName = "member" }
+            });
+            db.WorkforceSyncBatches.Add(new WorkforceSyncBatch
+            {
+                OrganizationId = owner.OrganizationId.Value, RequestedByUserId = owner.Id,
+                Status = WorkforceSyncStatus.Succeeded, StartedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+        using var client = fixture.Client();
+        var tokens = await fixture.LoginAsync(client, owner.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
+        var response = await client.PostAsync("/api/v1/me/time-control/refresh", null, Ct);
+        Assert.Equal(System.Net.HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.True(int.Parse(response.Headers.RetryAfter!.ToString()) > 0);
+    }
+
+    [Fact]
+    public async Task Sources_status_exposes_safe_graphql_code_and_readable_failure()
+    {
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.WorkforceSyncBatches.Add(new WorkforceSyncBatch
+            {
+                OrganizationId = admin.OrganizationId!.Value, RequestedByUserId = admin.Id,
+                Status = WorkforceSyncStatus.Failed, StartedAt = DateTimeOffset.UtcNow,
+                CompletedAt = DateTimeOffset.UtcNow,
+                Sources = [new WorkforceSyncSourceRun
+                {
+                    OrganizationId = admin.OrganizationId.Value, Source = ExternalWorkforceSource.Monday,
+                    Status = WorkforceSyncStatus.Failed, StartedAt = DateTimeOffset.UtcNow,
+                    CompletedAt = DateTimeOffset.UtcNow,
+                    ErrorCode = "monday_query_failed:IP_RATE_LIMIT_EXCEEDED",
+                    ErrorMessage = "Monday atingiu o limite de consultas; tente novamente mais tarde."
+                }]
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+        using var client = fixture.Client();
+        var tokens = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
+        var status = await client.GetFromJsonAsync<WorkforceSourceStatusResponse[]>(
+            "/api/v1/organization/time-control/sources-status", SecurityFixture.Json, Ct);
+        var monday = Assert.Single(status!, x => x.Source == ExternalWorkforceSource.Monday);
+        Assert.Equal("IP_RATE_LIMIT_EXCEEDED", monday.GraphqlCode);
+        Assert.Contains("limite de consultas", monday.ErrorMessage);
+    }
+
     private static TestSource[] Sources() => [new(ExternalWorkforceSource.Monday), new(ExternalWorkforceSource.VrMais)];
 
     private sealed class TestClock : IClock
@@ -274,6 +402,7 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         public string Title { get; set; } = "Original activity";
         public Func<CancellationToken, Task>? WaitForTime { get; set; }
         public Func<CancellationToken, Task>? WaitForDirectory { get; set; }
+        public string[] RequestedIds { get; private set; } = [];
 
         public async Task<ExternalWorkforceDirectorySnapshot> FetchAsync(CancellationToken cancellationToken)
         {
@@ -284,6 +413,7 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
 
         public async Task<ExternalWorkforceTimeSnapshot> FetchAsync(DateOnly from, DateOnly to, IReadOnlyCollection<string> ids, CancellationToken cancellationToken)
         {
+            RequestedIds = ids.ToArray();
             if (WaitForTime is not null) await WaitForTime(cancellationToken);
             if (TimeFails) throw new ExternalDirectoryException("test_time_failure", "Time source failed");
             return new ExternalWorkforceTimeSnapshot(from, to, EmitRecords

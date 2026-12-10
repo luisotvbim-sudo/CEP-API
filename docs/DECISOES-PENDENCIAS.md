@@ -52,6 +52,8 @@ Versão efetivamente implantada, jobs/timers ativos, SMTP real, cobertura Monday
 
 A [fila transversal](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/issues) registra prioridade, dono, dependências e aceite. Pendência não é autorização automática para mudança funcional. Novas decisões devem ficar versionadas junto à entrega.
 
+Decisões locais T5 (10/12/2026): o slot das 20h está incluído; cada slot é tentado apenas durante seu primeiro minuto, e uma tentativa já registrada não é repetida no mesmo slot. A atualização pessoal usa hoje por padrão, com ontem configurável; o limite é contado desde o início da última tentativa pessoal. `atualizadoEm` exige cobertura completa de todas as fontes associadas à pessoa para o período consultado. Códigos GraphQL do Monday são persistidos somente após allowlist; a mensagem exibida é fixa por categoria para não expor conteúdo da fonte. A representação definitiva de PJ/removido depende da junção T2.
+
 Decisão histórica do responsável em 05/10/2026: sincronização normal passou a 17 dias inclusivos (hoje e 16 anteriores), apresentada no Front como Atualizar sprint. O esclarecimento de 06/10/2026 abaixo substitui esse limite. Full/bootstrap continua em 90 dias; autorização e períodos oficiais Sprint (1–14 e 15–fim) permanecem iguais. Janela móvel de atualização não redefine o período de análise.
 
 Esclarecimento do responsável em 06/10/2026 (Issue CEP-ORQUESTRADOR #30) substitui apenas a janela normal acima: até 20 dias inclusivos (hoje e 19 anteriores) nas duas fontes. A própria associação e o próprio histórico ficam acessíveis sem vínculo vigente com time; o acesso a colegas ainda depende do vínculo de liderança vigente. Full/bootstrap de 90 dias e períodos oficiais de análise permanecem iguais.

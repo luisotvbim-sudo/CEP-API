@@ -69,6 +69,17 @@ public sealed class WorkforceSyncSourceRun
     public DateTimeOffset? CompletedAt { get; set; }
 }
 
+public sealed class WorkforceSyncPersonCoverage
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid OrganizationId { get; set; }
+    public Guid WorkforcePersonId { get; set; }
+    public ExternalWorkforceSource Source { get; set; }
+    public DateOnly CoverageFrom { get; set; }
+    public DateOnly CoverageTo { get; set; }
+    public DateTimeOffset CompletedAt { get; set; }
+}
+
 public sealed class WorkforceTimeRecord
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();

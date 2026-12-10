@@ -21,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<WorkforcePerson> WorkforcePeople => Set<WorkforcePerson>();
     public DbSet<WorkforceSyncBatch> WorkforceSyncBatches => Set<WorkforceSyncBatch>();
     public DbSet<WorkforceSyncSourceRun> WorkforceSyncSourceRuns => Set<WorkforceSyncSourceRun>();
+      public DbSet<WorkforceSyncPersonCoverage> WorkforceSyncPersonCoverages => Set<WorkforceSyncPersonCoverage>();
     public DbSet<WorkforceTimeRecord> WorkforceTimeRecords => Set<WorkforceTimeRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)

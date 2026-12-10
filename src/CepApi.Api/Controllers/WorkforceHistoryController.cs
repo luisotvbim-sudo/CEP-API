@@ -49,6 +49,11 @@ public sealed class WorkforceHistoryController(
             query = query.Where(x => x.DisplayName.ToLower().Contains(value) || x.Email.ToLower().Contains(value));
         }
         var people = await query.OrderBy(x => x.DisplayName).Take(200).ToListAsync(cancellationToken);
+        var personIds = people.Select(x => x.Id).ToArray();
+        var coverage = await db.WorkforceSyncPersonCoverages.AsNoTracking()
+            .Where(x => x.OrganizationId == scopedOrganizationId && personIds.Contains(x.WorkforcePersonId) &&
+                x.CoverageFrom <= from && x.CoverageTo >= to)
+            .ToListAsync(cancellationToken);
         var identityIds = people.SelectMany(x => new[] { x.MondayIdentityId, x.VrMaisIdentityId }).ToArray();
         var recordsQuery = db.WorkforceTimeRecords.AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId &&
             identityIds.Contains(x.ExternalIdentityId) && x.WorkDate >= from && x.WorkDate <= to && !x.IsRemoved);
@@ -67,7 +72,14 @@ public sealed class WorkforceHistoryController(
             var personRecords = allRecords.Where(x => source is null || x.Source == source).Select(ToResponse).ToArray();
             var days = TimeAnalysisEngine.SummarizeImportedDays(personRecords.Select(x => x.WorkDate),
                 now, tolerance, allRecords);
-            return new WorkforcePersonHistoryResponse(person.Id, person.UserId, person.DisplayName, person.Email, personRecords, days);
+            var mondayAt = coverage.Where(x => x.WorkforcePersonId == person.Id && x.Source == ExternalWorkforceSource.Monday)
+                .Select(x => (DateTimeOffset?)x.CompletedAt).Max();
+            var vrAt = coverage.Where(x => x.WorkforcePersonId == person.Id && x.Source == ExternalWorkforceSource.VrMais)
+                .Select(x => (DateTimeOffset?)x.CompletedAt).Max();
+            var updatedAt = person.VrMaisIdentityId == Guid.Empty ? mondayAt :
+                mondayAt is null || vrAt is null ? null : mondayAt < vrAt ? mondayAt : vrAt;
+            return new WorkforcePersonHistoryResponse(person.Id, person.UserId, person.DisplayName, person.Email,
+                personRecords, days, updatedAt);
         }).ToArray());
 
         await audit.WriteAsync("time_control.history_viewed", scopedOrganizationId, CurrentUserId,

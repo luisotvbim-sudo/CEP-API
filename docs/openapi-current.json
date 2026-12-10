@@ -1467,6 +1467,55 @@
         }
       }
     },
+    "/api/v1/me/time-control/refresh": {
+      "post": {
+        "tags": [
+          "PersonalTimeRefresh"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkforceSyncResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkforceSyncResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkforceSyncResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugin/grants": {
       "post": {
         "tags": [
@@ -2553,6 +2602,54 @@
         }
       }
     },
+    "/api/v1/organization/time-control/sources-status": {
+      "get": {
+        "tags": [
+          "WorkforceDirectory"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkforceSourceStatusResponse"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkforceSourceStatusResponse"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkforceSourceStatusResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organization/time-control/synchronizations/{batchId}": {
       "get": {
         "tags": [
@@ -3046,7 +3143,8 @@
           "id",
           "name",
           "totals",
-          "days"
+          "days",
+          "atualizadoEm"
         ],
         "type": "object",
         "properties": {
@@ -3065,6 +3163,10 @@
             "items": {
               "$ref": "#/components/schemas/TimeAnalysisDay"
             }
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -4353,6 +4455,11 @@
               "$ref": "#/components/schemas/TimeAnalysisDay"
             },
             "nullable": true
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4430,6 +4537,40 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkforceSourceStatusResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ExternalWorkforceSource"
+          },
+          "lastSuccessfulAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkforceSyncStatus"
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "graphqlCode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4641,6 +4782,9 @@
     },
     {
       "name": "PersonalOverview"
+    },
+    {
+      "name": "PersonalTimeRefresh"
     },
     {
       "name": "PluginGrants"

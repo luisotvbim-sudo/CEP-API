@@ -63,6 +63,15 @@ internal static class WorkforceModel
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<WorkforceSyncPersonCoverage>(entity =>
+        {
+            entity.ToTable("workforce_sync_person_coverage");
+            entity.Property(x => x.Source).HasConversion<string>().HasMaxLength(32);
+            entity.HasIndex(x => new { x.OrganizationId, x.WorkforcePersonId, x.Source, x.CompletedAt });
+            entity.HasOne<WorkforcePerson>().WithMany().HasForeignKey(x => x.WorkforcePersonId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<WorkforceTimeRecord>(entity =>
         {
             entity.ToTable("workforce_time_records");
