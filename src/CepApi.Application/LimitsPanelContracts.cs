@@ -1,0 +1,28 @@
+using CepApi.Domain;
+
+namespace CepApi.Application;
+
+public sealed record LimitsPanelPersonResponse(Guid Id, string Name, long? MondaySeconds,
+    long? VrSeconds, long? MetaSeconds, long? DeltaSeconds, decimal? SaldoPercentual,
+    decimal? DivergenciaPercentual, bool AcimaSaldo, bool AcimaDivergencia,
+    int DiasForaDoLimite, int DiasContados, int Folgas, int SemPonto, int DiasMortos,
+    int Parciais, int SemanasForaDoLimite);
+
+public sealed record LimitsPanelResponse(DateOnly From, DateOnly To, EmploymentType Type,
+    decimal LimiteIndice, int QuantidadeColaboradores, int AcimaSaldo, int AcimaDivergencia,
+    DateTimeOffset? AtualizadoEm, IReadOnlyList<LimitsPanelPersonResponse> People);
+
+public sealed record LimitsPanelMondayTask(string? Title, int? DurationSeconds,
+    DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, bool Running);
+
+public sealed record LimitsPanelVrPunches(IReadOnlyList<TimeOnly>? Punches,
+    long? DurationSeconds);
+
+public sealed record LimitsPanelDayResponse(DateOnly Day, string Status, bool Partial,
+    bool Counted, long? MondaySeconds, long? VrSeconds, long? MetaSeconds,
+    long? DeltaSeconds, IReadOnlyList<string> Issues,
+    IReadOnlyList<LimitsPanelMondayTask> MondayTasks, LimitsPanelVrPunches? Vr);
+
+public sealed record LimitsPanelDaysResponse(Guid PersonId, string Name, EmploymentType Type,
+    DateOnly From, DateOnly To, DateTimeOffset? AtualizadoEm,
+    IReadOnlyList<LimitsPanelDayResponse> Days);

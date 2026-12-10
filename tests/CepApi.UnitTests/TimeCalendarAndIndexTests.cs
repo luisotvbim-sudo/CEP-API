@@ -66,6 +66,18 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
+    public void Current_friday_is_not_a_complete_pj_week()
+    {
+        var friday = new DateOnly(2026, 9, 25);
+        var cutoff = DateTimeOffset.Parse("2026-09-25T12:00:00-03:00");
+        var days = TimeAnalysisEngine.SummarizeImportedDays(new DateOnly(2026, 9, 21), friday,
+            cutoff, 30, [], EmploymentType.Pj);
+        Assert.True(days[^1].Partial);
+        Assert.Equal(0, TimeAnalysisEngine.Aggregate(days[0].Day, friday, cutoff,
+            new TimeAnalysisRules(), days).SemanasForaDoLimite);
+    }
+
+    [Fact]
     public void Weekend_never_appears_and_zero_base_has_null_percentages()
     {
         var result = Analyze(new(2026, 9, 25), new(2026, 9, 28), EmploymentType.Clt, []);
@@ -84,6 +96,32 @@ public sealed class TimeCalendarAndIndexTests
         Assert.Equal(7, result.DivergenciaPercentual);
         Assert.False(result.AcimaSaldo);
         Assert.False(result.AcimaDivergencia);
+    }
+
+    [Fact]
+    public void Panel_today_uses_stored_vr_total_and_keeps_partial_flag()
+    {
+        var now = DateTimeOffset.Parse("2026-10-01T12:00:00-03:00");
+        var day = new DateOnly(2026, 10, 1);
+        var monday = new WorkforceTimeRecord
+        {
+            Source = ExternalWorkforceSource.Monday, ExternalKey = "today:monday", WorkDate = day,
+            State = "closed", StartedAt = now.AddHours(-4), EndedAt = now.AddHours(-2),
+            DurationSeconds = 7200
+        };
+        var vr = new WorkforceTimeRecord
+        {
+            Source = ExternalWorkforceSource.VrMais, ExternalKey = "today:vr", WorkDate = day,
+            State = "reported", DurationSeconds = 7200, DetailsJson = "{\"timeCards\":[\"08:00\",\"10:00\"]"
+        };
+        var stored = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, now, 30,
+            [monday, vr], useStoredToday: true));
+        Assert.True(stored.Partial);
+        Assert.True(stored.Counted);
+        Assert.Equal(7200, stored.VrSeconds);
+        Assert.Equal(0, stored.DeltaSeconds);
+        Assert.Null(Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, now, 30,
+            [monday, vr])).VrSeconds);
     }
 
     [Fact]

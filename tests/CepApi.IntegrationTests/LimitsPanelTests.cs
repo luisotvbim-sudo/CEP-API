@@ -7,10 +7,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CepApi.IntegrationTests;
 
-public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
+public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
-    public async Task Organization_summary_includes_each_person_once_and_excludes_other_organizations()
+    public async Task Panel_includes_clt_people_once_and_excludes_other_organizations()
     {
         var ct = TestContext.Current.CancellationToken;
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
@@ -56,8 +56,8 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
             }
             var person = Person(member.Id, "member", org);
             personId = person.Id;
-            AddDay(person, first, 8, 7);
-            AddDay(person, second, 6, 7);
+            AddDay(person, first, 6, 8);
+            AddDay(person, second, 10, 8);
             AddDay(Person(unassigned.Id, "unassigned", org), first, 2, null);
             AddDay(Person(outsider.Id, "outside", outsider.OrganizationId!.Value), first, 8, 8);
 
@@ -65,31 +65,55 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
         }
 
         using var client = fixture.Client();
-        var route = $"/api/v1/organization/time-control/hours-summary?from={first:yyyy-MM-dd}&to={second:yyyy-MM-dd}";
+        var route = $"/api/v1/organization/time-control/limits-panel?type=clt&from={first:yyyy-MM-dd}&to={second:yyyy-MM-dd}";
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(route, ct)).StatusCode);
         var tokens = await fixture.LoginAsync(client, member.Email!);
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route, ct)).StatusCode);
         tokens = await fixture.LoginAsync(client, admin.Email!);
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
-        var result = (await client.GetFromJsonAsync<HoursSummaryResponse>(route, SecurityFixture.Json, ct))!;
-        Assert.Equal(2, result.People.Count);
+        var result = (await client.GetFromJsonAsync<LimitsPanelResponse>(route, SecurityFixture.Json, ct))!;
+        Assert.Equal(2, result.QuantidadeColaboradores);
         var summary = Assert.Single(result.People, x => x.Id == personId);
-        Assert.Equal(14 * 3600, summary.Totals.MondaySeconds);
-        Assert.Equal(0, summary.Totals.DeltaSeconds);
-        Assert.Equal(2 * 3600, summary.Totals.AbsoluteDivergenceSeconds);
-        Assert.Equal(14 * 3600, result.Organization.MondaySeconds);
-        Assert.Equal(1, result.Organization.SemPonto);
-        Assert.Equal(14 * 3600, result.Organization.VrSeconds);
-        Assert.Equal(0, result.Organization.DeltaSeconds);
-        Assert.Equal(2, result.Organization.ComparableDays);
-        Assert.Equal(4, result.Organization.PersonDays);
+        Assert.Equal(16 * 3600, summary.MondaySeconds);
+        Assert.Equal(16 * 3600, summary.VrSeconds);
+        Assert.Equal(0, summary.DeltaSeconds);
+        Assert.Equal(2, summary.DiasContados);
+        Assert.Equal(0, summary.SaldoPercentual);
+        Assert.Equal(25m, summary.DivergenciaPercentual);
+        Assert.True(summary.AcimaDivergencia);
+        Assert.Equal(1, result.AcimaDivergencia);
+        Assert.Equal(1, Assert.Single(result.People, x => x.Name == "unassigned").SemPonto);
+        var daysRoute = $"/api/v1/organization/time-control/limits-panel/{personId}/days?from={first:yyyy-MM-dd}&to={second:yyyy-MM-dd}";
+        var days = (await client.GetFromJsonAsync<LimitsPanelDaysResponse>(daysRoute, SecurityFixture.Json, ct))!;
+        Assert.Equal(2, days.Days.Count);
+        Assert.All(days.Days, day => Assert.Single(day.MondayTasks));
+        Assert.All(days.Days, day => Assert.NotNull(day.Vr));
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route + "&organizationId=" + outsider.OrganizationId, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(
-            $"/api/v1/organization/time-control/hours-summary?from={today.AddDays(-90):yyyy-MM-dd}&to={today:yyyy-MM-dd}", ct)).StatusCode);
+            $"/api/v1/organization/time-control/limits-panel?type=clt&from={today.AddDays(-366):yyyy-MM-dd}&to={today:yyyy-MM-dd}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(
+            $"/api/v1/organization/time-control/limits-panel?type=clt&from={today.AddDays(-365):yyyy-MM-dd}&to={today:yyyy-MM-dd}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(
+            $"/api/v1/organization/time-control/limits-panel?type=clt&from={today:yyyy-MM-dd}&to={today.AddDays(1):yyyy-MM-dd}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(route.Replace("type=clt", "type=other"), ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(route + "&sort=unknown", ct)).StatusCode);
+        var ascending = (await client.GetFromJsonAsync<LimitsPanelResponse>(route + "&sort=name&dir=asc", SecurityFixture.Json, ct))!;
+        Assert.Equal(new[] { "member", "unassigned" }, ascending.People.Select(x => x.Name));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
+            $"/api/v1/organization/time-control/limits-panel/{Guid.NewGuid()}/days?from={first:yyyy-MM-dd}&to={second:yyyy-MM-dd}", ct)).StatusCode);
+        var pj = (await client.GetFromJsonAsync<LimitsPanelResponse>(route.Replace("type=clt", "type=pj"), SecurityFixture.Json, ct))!;
+        Assert.Empty(pj.People); // T2 supplies the persisted employment type in the join.
+        var throughToday = (await client.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            daysRoute.Replace($"to={second:yyyy-MM-dd}", $"to={today:yyyy-MM-dd}"), SecurityFixture.Json, ct))!;
+        if (today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            Assert.True(Assert.Single(throughToday.Days, x => x.Day == today).Partial);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
+            $"/api/v1/organization/time-control/hours-summary?from={first:yyyy-MM-dd}&to={second:yyyy-MM-dd}", ct)).StatusCode);
 
         tokens = await fixture.LoginAsync(client, member.Email!);
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(daysRoute, ct)).StatusCode);
     }
 }

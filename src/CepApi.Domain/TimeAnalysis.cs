@@ -52,22 +52,23 @@ public static class TimeAnalysisEngine
     public static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(DateOnly from, DateOnly to,
         DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records,
         EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
-        TimeAnalysisRules? rules = null)
+        TimeAnalysisRules? rules = null, bool useStoredToday = false)
     {
         var today = LocalDate(now);
         ValidateRange(from, to, today);
-        return SummarizeImportedDays(DatesInRange(from, to), now, toleranceMinutes, records, today, employmentType, holidays, rules);
+        return SummarizeImportedDays(DatesInRange(from, to), now, toleranceMinutes, records, today, employmentType, holidays, rules, useStoredToday);
     }
 
     public static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(IEnumerable<DateOnly> dates,
         DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records,
         EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
         TimeAnalysisRules? rules = null) =>
-        SummarizeImportedDays(dates.Distinct().Order(), now, toleranceMinutes, records, LocalDate(now), employmentType, holidays, rules);
+        SummarizeImportedDays(dates.Distinct().Order(), now, toleranceMinutes, records, LocalDate(now), employmentType, holidays, rules, false);
 
     private static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(IEnumerable<DateOnly> dates,
         DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, DateOnly today,
-        EmploymentType employmentType, IEnumerable<TimeHoliday>? holidays, TimeAnalysisRules? rules)
+        EmploymentType employmentType, IEnumerable<TimeHoliday>? holidays, TimeAnalysisRules? rules,
+        bool useStoredToday)
     {
         rules = (rules ?? new(toleranceMinutes)) with { ToleranceMinutes = toleranceMinutes };
         var selected = dates.Where(IsWeekday).Where(day => employmentType == EmploymentType.Pj ||
@@ -81,18 +82,21 @@ public static class TimeAnalysisEngine
         var input = records.Where(x => !x.IsRemoved).ToArray();
         var byDay = input.ToLookup(x => x.WorkDate);
         return AnalyzeDays(observed, now, today, rules, input, true, employmentType)
-            .Select(day => AsImportedDay(day, byDay[day.Day], employmentType, rules)).Concat(future).ToArray();
+            .Select(day => AsImportedDay(day, byDay[day.Day], employmentType, rules, useStoredToday)).Concat(future).ToArray();
     }
 
     private static TimeAnalysisDay AsImportedDay(TimeAnalysisDay result, IEnumerable<WorkforceTimeRecord> records,
-        EmploymentType employmentType, TimeAnalysisRules rules)
+        EmploymentType employmentType, TimeAnalysisRules rules, bool useStoredToday)
     {
         var mondayRows = records.Where(x => x.Source == ExternalWorkforceSource.Monday).ToArray();
-        var vrRows = records.Where(x => x.Source == ExternalWorkforceSource.VrMais);
+        var vrRows = records.Where(x => x.Source == ExternalWorkforceSource.VrMais).ToArray();
         var monday = mondayRows.Length == 0 ? 0 : mondayRows.Any(x => x.DurationSeconds is null or < 0 ||
             x.EndedAt is null || x.State == "running") ? null : result.MondaySeconds;
         // Today's punches are a stored snapshot: never infer work after their last import.
-        var vr = employmentType == EmploymentType.Pj ? null : result.Partial ? null : result.VrSeconds;
+        var vr = employmentType == EmploymentType.Pj ? null : result.Partial
+            ? useStoredToday && vrRows.Length == 1 && vrRows[0].DurationSeconds is >= 0
+                ? vrRows[0].DurationSeconds : null
+            : result.VrSeconds;
         if (vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
         var issues = result.Issues.Where(x => x is not ("above_tolerance" or "incomplete")).ToHashSet();
         if (monday is null || employmentType == EmploymentType.Clt && vrRows.Any() && vr is null) issues.Add("incomplete");
@@ -143,7 +147,7 @@ public static class TimeAnalysisEngine
         var counted = days.Where(x => x.Counted).ToArray();
         var index = CalculateIndex(counted, rules.LimiteIndice);
         var weeklyOut = days.Where(x => x.Counted).GroupBy(x => x.Day.AddDays(-(((int)x.Day.DayOfWeek + 6) % 7)))
-            .Count(g => g.Count() == 5 && g.Max(x => x.Day) <= LocalDate(cutoff) &&
+            .Count(g => g.Count() == 5 && g.All(x => !x.Partial) && g.Max(x => x.Day) <= LocalDate(cutoff) &&
                 Math.Abs(g.Sum(x => x.MondaySeconds ?? 0) - (long)rules.PjWeeklyHours * 3600) >
                 (long)rules.PjWeeklyLimitMinutes * 60 && g.All(x => x.VrSeconds is null));
         return new(from, to, cutoff, rules.ToleranceMinutes, days,
