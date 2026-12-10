@@ -7,7 +7,7 @@ COPY src/CepApi.Infrastructure/CepApi.Infrastructure.csproj src/CepApi.Infrastru
 COPY src/CepApi.Api/CepApi.Api.csproj src/CepApi.Api/
 COPY tests/CepApi.UnitTests/CepApi.UnitTests.csproj tests/CepApi.UnitTests/
 COPY tests/CepApi.IntegrationTests/CepApi.IntegrationTests.csproj tests/CepApi.IntegrationTests/
-RUN dotnet restore src/CepApi.Api/CepApi.Api.csproj -p:NuGetAudit=false
+RUN dotnet restore src/CepApi.Api/CepApi.Api.csproj
 COPY . .
 RUN dotnet publish src/CepApi.Api/CepApi.Api.csproj -c Release --no-restore -o /app /p:UseAppHost=false
 
