@@ -48,4 +48,4 @@ README, especificação, contrato aprovado e especializados foram revisados para
 
 Trabalho entre API, Front/instalador e VM: [orquestrador](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR) e [fila de entregas](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/issues). Apenas referências genéricas de coordenação pertencem a este repositório; registros privados de chats/máquinas e inventário da VM permanecem no local responsável.
 
-- [Resumo de horas](hours-summary.md): consolidado por organização e pessoa.
+- [Painel de limites do ADM](CONTEXTO-ATUAL.md): rotas de período e detalhe diário; schemas no [OpenAPI](openapi-current.json).

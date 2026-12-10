@@ -298,81 +298,6 @@
         }
       }
     },
-    "/api/v1/organization/time-control/hours-summary": {
-      "get": {
-        "tags": [
-          "HoursSummary"
-        ],
-        "parameters": [
-          {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          },
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/HoursSummaryResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HoursSummaryResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HoursSummaryResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/auth/invitations/accept": {
       "post": {
         "tags": [
@@ -448,6 +373,206 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/organization/time-control/limits-panel": {
+      "get": {
+        "tags": [
+          "LimitsPanel"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsPanelResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsPanelResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsPanelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/time-control/limits-panel/{personId}/days": {
+      "get": {
+        "tags": [
+          "LimitsPanel"
+        ],
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsPanelDaysResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsPanelDaysResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsPanelDaysResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3437,185 +3562,6 @@
         },
         "additionalProperties": false
       },
-      "HoursPersonResponse": {
-        "required": [
-          "id",
-          "name",
-          "totals",
-          "days",
-          "atualizadoEm"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "totals": {
-            "$ref": "#/components/schemas/HoursTotals"
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimeAnalysisDay"
-            }
-          },
-          "atualizadoEm": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false
-      },
-      "HoursSummaryResponse": {
-        "required": [
-          "from",
-          "to",
-          "generatedAt",
-          "toleranceMinutes",
-          "organization",
-          "people"
-        ],
-        "type": "object",
-        "properties": {
-          "from": {
-            "type": "string",
-            "format": "date"
-          },
-          "to": {
-            "type": "string",
-            "format": "date"
-          },
-          "generatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "toleranceMinutes": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "organization": {
-            "$ref": "#/components/schemas/HoursTotals"
-          },
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HoursPersonResponse"
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "HoursTotals": {
-        "required": [
-          "mondaySeconds",
-          "vrSeconds",
-          "deltaSeconds",
-          "absoluteDivergenceSeconds",
-          "personDays",
-          "mondayDays",
-          "vrDays",
-          "comparableDays",
-          "aboveToleranceDays",
-          "baseSeconds",
-          "saldoPercentual",
-          "divergenciaPercentual",
-          "acimaSaldo",
-          "acimaDivergencia",
-          "diasContados",
-          "folgas",
-          "semPonto",
-          "diasMortos",
-          "diasForaDoLimite"
-        ],
-        "type": "object",
-        "properties": {
-          "mondaySeconds": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "vrSeconds": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "deltaSeconds": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "absoluteDivergenceSeconds": {
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "personDays": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "mondayDays": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "vrDays": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "comparableDays": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "aboveToleranceDays": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "baseSeconds": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "saldoPercentual": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
-          "divergenciaPercentual": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
-          "acimaSaldo": {
-            "type": "boolean"
-          },
-          "acimaDivergencia": {
-            "type": "boolean"
-          },
-          "diasContados": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "folgas": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "semPonto": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "diasMortos": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "diasForaDoLimite": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
       "InvitationResponse": {
         "type": "object",
         "properties": {
@@ -3707,6 +3653,270 @@
           },
           "invitation": {
             "$ref": "#/components/schemas/InvitationResponse"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelDayResponse": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "counted": {
+            "type": "boolean"
+          },
+          "mondaySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "vrSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "metaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "deltaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "mondayTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitsPanelMondayTask"
+            },
+            "nullable": true
+          },
+          "vr": {
+            "$ref": "#/components/schemas/LimitsPanelVrPunches"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelDaysResponse": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitsPanelDayResponse"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelMondayTask": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelPersonResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "mondaySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "vrSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "metaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "deltaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "saldoPercentual": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "divergenciaPercentual": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "acimaSaldo": {
+            "type": "boolean"
+          },
+          "acimaDivergencia": {
+            "type": "boolean"
+          },
+          "diasForaDoLimite": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diasContados": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "folgas": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "semPonto": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diasMortos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "parciais": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "semanasForaDoLimite": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "limiteIndice": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantidadeColaboradores": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acimaSaldo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acimaDivergencia": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitsPanelPersonResponse"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelVrPunches": {
+        "type": "object",
+        "properties": {
+          "punches": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "time"
+            },
+            "nullable": true
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -5292,10 +5502,10 @@
       "name": "Discovery"
     },
     {
-      "name": "HoursSummary"
+      "name": "InvitationAcceptance"
     },
     {
-      "name": "InvitationAcceptance"
+      "name": "LimitsPanel"
     },
     {
       "name": "Me"

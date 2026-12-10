@@ -1,6 +1,6 @@
 # Contexto atual — CEP-API
 
-Revisão de 10/12/2026 na branch `feature/reestruturacao`, após T1, T2, T3 e T5. Esta branch ainda não representa produção. A regra aprovada está no [plano de reestruturação](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/blob/main/PLANO-REESTRUTURACAO-2026-12-10.md).
+Revisão de 10/12/2026 na branch `feature/reestruturacao`, após T1, T2, T3, T4 e T5. Esta branch ainda não representa produção. A regra aprovada está no [plano de reestruturação](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/blob/main/PLANO-REESTRUTURACAO-2026-12-10.md).
 
 CEP Horas mantém autenticação, convites, recuperação de senha, organizações, importação Monday/VR, histórico, análises e notificações. Os perfis organizacionais são ADM (`OrganizationAdmin`) e Colaborador (`User`). O ADM acessa todas as pessoas da própria organização; o Colaborador, somente a pessoa associada à própria conta. `SystemAdmin` conserva seu papel global e deve selecionar organização nas rotas organizacionais. Os grants Revit/ZWCAD e JWKS permanecem.
 
@@ -12,7 +12,9 @@ T3 concentra o cálculo no `TimeAnalysisEngine`: fins de semana saem dos resulta
 
 A migration `TimeCalendarAndIndices` cria feriados globais, sem dados pessoais, e carrega os 46 registros do JSON versionado de Belo Horizonte; facultativos começam desligados. `GET/POST/PATCH/DELETE /api/v1/time-control/holidays` é restrito ao ADM e SystemAdmin. `PATCH /api/v1/time-control/settings` edita limites PJ e índice. Histórico, resumo, overview e relatórios de avisos passam pelo mesmo motor e usam o tipo persistido da pessoa.
 
-O [OpenAPI](openapi-current.json) desta branch define o contrato HTTP. O Front deve alinhar tipos, cliente e allowlist nativa na tarefa T7. Mudança em branch, CI e implantação são estados separados; a homologação em fontes reais e HTTPS exige evidência específica.
+T4 adiciona `GET /api/v1/organization/time-control/limits-panel?type=clt|pj&from&to` e `GET /api/v1/organization/time-control/limits-panel/{personId}/days?from&to` para ADM/SystemAdmin no escopo organizacional. Aceitam até 366 dias inclusivos, nunca data futura. O primeiro retorna índices e contagens por pessoa ativa, separadas pelo tipo persistido; o segundo retorna status diários, tarefas Monday e batidas VR quando disponíveis para CLT. PJ não recebe VR. Ambos leem somente histórico persistido em snapshot PostgreSQL e aplicam o motor T3. `atualizadoEm: null` indica ausência de registros sincronizados no resultado; não certifica cobertura das fontes. Hoje fica parcial e usa o último total VR persistido sem estender batidas ou timers. A rota antiga `hours-summary` saiu do contrato porque a T8 usa painel e detalhe para o Excel. Essa remoção exige publicar Front T8 junto com a API ou preservar compatibilidade nos clientes ainda em uso.
+
+O [OpenAPI](openapi-current.json) desta branch define o contrato HTTP. O Front deve alinhar tipos, cliente e allowlist nativa nas tarefas T7/T8. Mudança em branch, CI e implantação são estados separados; a homologação em fontes reais e HTTPS exige evidência específica.
 
 ## Pessoas, convites e importação (T2)
 
