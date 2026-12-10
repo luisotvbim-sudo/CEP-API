@@ -95,13 +95,13 @@ public static class TimeAnalysisEngine
             x.EndedAt is null || x.State == "running") ? null : result.MondaySeconds;
         // Today's punches are a stored snapshot: never infer work after their last import.
         var vr = employmentType == EmploymentType.Pj ? null : vrRows.Length == 0
-            ? vrCovered is null || vrCovered(result.Day) ? 0 : (long?)null : result.Partial
+            ? vrCovered?.Invoke(result.Day) == true ? 0 : (long?)null : result.Partial
             ? useStoredToday && vrRows.Length == 1 && vrRows[0].DurationSeconds is >= 0
                 ? vrRows[0].DurationSeconds : null
             : result.VrSeconds;
         if (vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
         var issues = result.Issues.Where(x => x is not ("above_tolerance" or "incomplete")).ToHashSet();
-        if (employmentType == EmploymentType.Clt && vrRows.Length == 0 && vrCovered is not null && !vrCovered(result.Day))
+        if (employmentType == EmploymentType.Clt && vrRows.Length == 0 && vrCovered?.Invoke(result.Day) != true)
             issues.Add("incomplete");
         if (monday is null || employmentType == EmploymentType.Clt && vrRows.Any() && vr is null) issues.Add("incomplete");
         return Classify(result.Day, vr, monday, result.Partial, issues, employmentType, rules,
@@ -263,12 +263,6 @@ public static class TimeAnalysisEngine
         {
             issues.Add("incomplete");
             status = issues.Contains("odd_punches") ? "odd_punches" : issues.Contains("running_timer") ? "running_timer" : "incomplete";
-        }
-        // An empty current day is still in progress; only a closed day can be a rest day.
-        else if (employmentType == EmploymentType.Clt && !hasMonday && !hasVr && partial)
-        {
-            issues.Add("incomplete");
-            status = "incomplete";
         }
         else if (employmentType == EmploymentType.Clt && !hasMonday && !hasVr) status = "folga";
         else if (employmentType == EmploymentType.Clt && !hasVr) status = "sem_ponto";
