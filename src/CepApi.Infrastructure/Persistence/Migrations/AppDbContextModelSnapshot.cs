@@ -674,6 +674,18 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)");
 
+                    b.Property<string>("EmploymentType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Clt");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<Guid>("MondayIdentityId")
                         .HasColumnType("uuid");
 
@@ -686,20 +698,22 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("VrMaisIdentityId")
+                    b.Property<Guid?>("VrMaisIdentityId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("MondayIdentityId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" = true");
 
                     b.HasIndex("UserId")
                         .IsUnique()
                         .HasFilter("\"UserId\" IS NOT NULL");
 
                     b.HasIndex("VrMaisIdentityId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" = true AND \"VrMaisIdentityId\" IS NOT NULL");
 
                     b.HasIndex("OrganizationId", "Email");
 
@@ -1234,8 +1248,7 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.HasOne("CepApi.Domain.ExternalWorkforceIdentity", "VrMaisIdentity")
                         .WithMany()
                         .HasForeignKey("VrMaisIdentityId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("MondayIdentity");
 

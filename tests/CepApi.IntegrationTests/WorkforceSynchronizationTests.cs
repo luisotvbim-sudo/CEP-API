@@ -141,6 +141,33 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         => new(db, sources, sources, new WorkforceSnapshotWriter(db, clock), clock);
 
     [Fact]
+    public async Task Pj_skips_vr_time_and_removed_person_skips_both_sources()
+    {
+        var owner = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sources = Sources();
+        var service = Service(db, new TestClock(), sources);
+        await service.SynchronizeAsync(owner.OrganizationId!.Value, owner.Id, true, null, Ct);
+        var monday = await db.ExternalWorkforceIdentities.SingleAsync(x => x.OrganizationId == owner.OrganizationId &&
+            x.Source == ExternalWorkforceSource.Monday, Ct);
+        var person = new WorkforcePerson { OrganizationId = owner.OrganizationId.Value, UserId = owner.Id,
+            DisplayName = "PJ", Email = owner.Email!, CreatedByUserId = owner.Id,
+            EmploymentType = EmploymentType.Pj, MondayIdentityId = monday.Id };
+        db.WorkforcePeople.Add(person);
+        await db.SaveChangesAsync(Ct);
+
+        await service.SynchronizeAsync(owner.OrganizationId.Value, owner.Id, true, null, Ct);
+        Assert.Equal(2, sources[0].TimeFetchCount);
+        Assert.Equal(1, sources[1].TimeFetchCount);
+        person.IsActive = false;
+        await db.SaveChangesAsync(Ct);
+        await service.SynchronizeAsync(owner.OrganizationId.Value, owner.Id, true, null, Ct);
+        Assert.Equal(2, sources[0].TimeFetchCount);
+        Assert.Equal(1, sources[1].TimeFetchCount);
+    }
+
+    [Fact]
     public async Task Normal_admin_retry_bootstraps_a_directory_missing_after_a_partial_first_run()
     {
         var owner = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
@@ -272,6 +299,7 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         public bool TimeFails { get; set; }
         public bool EmitRecords { get; set; } = true;
         public string Title { get; set; } = "Original activity";
+        public int TimeFetchCount { get; private set; }
         public Func<CancellationToken, Task>? WaitForTime { get; set; }
         public Func<CancellationToken, Task>? WaitForDirectory { get; set; }
 
@@ -284,6 +312,7 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
 
         public async Task<ExternalWorkforceTimeSnapshot> FetchAsync(DateOnly from, DateOnly to, IReadOnlyCollection<string> ids, CancellationToken cancellationToken)
         {
+            TimeFetchCount++;
             if (WaitForTime is not null) await WaitForTime(cancellationToken);
             if (TimeFails) throw new ExternalDirectoryException("test_time_failure", "Time source failed");
             return new ExternalWorkforceTimeSnapshot(from, to, EmitRecords

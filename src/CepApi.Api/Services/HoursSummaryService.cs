@@ -13,11 +13,14 @@ public sealed class HoursSummaryService(AppDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var tolerance = await db.Set<TimeControlSettings>().Select(x => x.ToleranceMinutes).SingleAsync(cancellationToken);
-        var people = await db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId)
+        var people = await db.WorkforcePeople.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.IsActive)
             .OrderBy(x => x.DisplayName).ThenBy(x => x.Id)
             .Select(x => new { x.Id, x.DisplayName, x.MondayIdentityId, x.VrMaisIdentityId })
             .ToListAsync(cancellationToken);
-        var identityIds = people.SelectMany(x => new[] { x.MondayIdentityId, x.VrMaisIdentityId }).ToArray();
+        var identityIds = people.Select(x => x.MondayIdentityId)
+            .Concat(people.Where(x => x.VrMaisIdentityId.HasValue).Select(x => x.VrMaisIdentityId!.Value))
+            .ToArray();
         var records = await db.WorkforceTimeRecords.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && x.WorkDate >= from && x.WorkDate <= to &&
                 !x.IsRemoved && identityIds.Contains(x.ExternalIdentityId))
@@ -29,7 +32,7 @@ public sealed class HoursSummaryService(AppDbContext db)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, tolerance,
-                byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]));
+                byIdentity[person.MondayIdentityId].Concat(person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []));
             return new HoursPersonResponse(person.Id, person.DisplayName, HoursTotals.Sum(days), days);
         }).ToArray();
         return new HoursSummaryResponse(from, to, now, tolerance,

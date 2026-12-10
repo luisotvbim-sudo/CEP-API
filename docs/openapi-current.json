@@ -2710,6 +2710,14 @@
             }
           },
           {
+            "name": "includeRemoved",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
             "name": "organizationId",
             "in": "query",
             "schema": {
@@ -2796,6 +2804,104 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/time-control/people/{personId}/employment-type": {
+      "patch": {
+        "tags": [
+          "WorkforcePeople"
+        ],
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeWorkforceEmploymentTypeRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeWorkforceEmploymentTypeRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeWorkforceEmploymentTypeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkforcePersonResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkforcePersonResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkforcePersonResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/time-control/people/{personId}": {
+      "delete": {
+        "tags": [
+          "WorkforcePeople"
+        ],
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -2902,6 +3008,20 @@
         },
         "additionalProperties": false
       },
+      "ChangeWorkforceEmploymentTypeRequest": {
+        "type": "object",
+        "properties": {
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "vrMaisIdentityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ClientInfo": {
         "type": "object",
         "properties": {
@@ -2961,6 +3081,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "EmploymentType": {
+        "enum": [
+          "clt",
+          "pj"
+        ],
+        "type": "string"
       },
       "ExternalWorkforceIdentityResponse": {
         "type": "object",
@@ -3239,7 +3366,11 @@
           },
           "vrMaisIdentityId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
           }
         },
         "additionalProperties": false
@@ -4229,6 +4360,13 @@
               "$ref": "#/components/schemas/Product"
             },
             "nullable": true
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "workforceIsActive": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4405,6 +4543,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "isActive": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

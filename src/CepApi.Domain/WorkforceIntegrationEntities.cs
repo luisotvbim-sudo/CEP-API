@@ -23,9 +23,11 @@ public sealed class WorkforcePerson
     public Guid? UserId { get; set; }
     public required string DisplayName { get; set; }
     public required string Email { get; set; }
+    public EmploymentType EmploymentType { get; set; } = EmploymentType.Clt;
+    public bool IsActive { get; set; } = true;
     public Guid MondayIdentityId { get; set; }
     public ExternalWorkforceIdentity MondayIdentity { get; set; } = null!;
-    public Guid VrMaisIdentityId { get; set; }
+    public Guid? VrMaisIdentityId { get; set; }
     public ExternalWorkforceIdentity VrMaisIdentity { get; set; } = null!;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

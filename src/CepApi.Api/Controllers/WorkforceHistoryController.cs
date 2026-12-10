@@ -36,7 +36,7 @@ public sealed class WorkforceHistoryController(
         var scopedOrganizationId = ScopedOrganizationId;
         var access = await accessService.ResolveAsync(
             scopedOrganizationId, CurrentUserId, CurrentRole, cancellationToken);
-        var query = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId);
+        var query = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId && x.IsActive);
         if (!access.HasFullAccess)
         {
             var visibleUserIds = access.VisibleUserIds.Append(CurrentUserId).Distinct().ToArray();
@@ -49,7 +49,8 @@ public sealed class WorkforceHistoryController(
             query = query.Where(x => x.DisplayName.ToLower().Contains(value) || x.Email.ToLower().Contains(value));
         }
         var people = await query.OrderBy(x => x.DisplayName).Take(200).ToListAsync(cancellationToken);
-        var identityIds = people.SelectMany(x => new[] { x.MondayIdentityId, x.VrMaisIdentityId }).ToArray();
+        var identityIds = people.SelectMany(x => new Guid?[] { x.MondayIdentityId, x.VrMaisIdentityId })
+            .OfType<Guid>().ToArray();
         var recordsQuery = db.WorkforceTimeRecords.AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId &&
             identityIds.Contains(x.ExternalIdentityId) && x.WorkDate >= from && x.WorkDate <= to && !x.IsRemoved);
         var records = await recordsQuery.OrderBy(x => x.WorkDate).ThenBy(x => x.Source).ThenBy(x => x.StartedAt)
@@ -61,7 +62,7 @@ public sealed class WorkforceHistoryController(
         var response = new WorkforceAdminHistoryResponse(from, to, now, people.Select(person =>
         {
             var allRecords = recordsByIdentity.GetValueOrDefault(person.MondayIdentityId, [])
-                .Concat(recordsByIdentity.GetValueOrDefault(person.VrMaisIdentityId, []))
+                .Concat(person.VrMaisIdentityId is { } vrId ? recordsByIdentity.GetValueOrDefault(vrId, []) : [])
                 .OrderBy(x => x.WorkDate).ThenBy(x => x.Source).ThenBy(x => x.StartedAt)
                 .ToArray();
             var personRecords = allRecords.Where(x => source is null || x.Source == source).Select(ToResponse).ToArray();

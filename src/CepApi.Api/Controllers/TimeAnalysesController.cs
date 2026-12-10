@@ -23,7 +23,8 @@ public sealed class TimeAnalysesController(AppDbContext db, TimeControlAccessSer
             return ApiProblem(400, "Invalid issue filter.", "invalid_analysis_issue");
         var scopedOrganizationId = ScopedOrganizationId;
         var allowed = await access.ResolveAsync(scopedOrganizationId, CurrentUserId, CurrentRole, cancellationToken);
-        var query = db.Set<TimeAnalysisReport>().AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId);
+        var query = db.Set<TimeAnalysisReport>().AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId &&
+            db.WorkforcePeople.Any(person => person.Id == x.WorkforcePersonId && person.IsActive));
         if (!allowed.HasFullAccess) query = query.Where(x => allowed.VisibleUserIds.Contains(x.UserId));
         if (workforcePersonId.HasValue) query = query.Where(x => x.WorkforcePersonId == workforcePersonId);
         if (period.HasValue) query = query.Where(x => x.Period == period);
