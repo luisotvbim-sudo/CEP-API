@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CepApi.Application;
+using CepApi.Api.Services;
 using CepApi.Domain;
 using CepApi.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -14,8 +15,105 @@ namespace CepApi.Api.Controllers;
 [Route("api/v1/organization/time-control/notification-dispatches")]
 [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
 [OrganizationScope]
-public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock clock, IAuditService audit) : ApiControllerBase
+public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock clock, IAuditService audit,
+    LimitsPanelService panel) : ApiControllerBase
 {
+    [HttpPost("panel-preview")]
+    public async Task<ActionResult<PanelNoticePreviewResponse>> PanelPreview(PanelNotificationRequest request,
+        [FromQuery] Guid? organizationId, CancellationToken cancellationToken)
+    {
+        if (ValidatePanel(request) is { } invalid) return invalid;
+        var now = clock.UtcNow;
+        var candidates = await panel.NoticeCandidatesAsync(ScopedOrganizationId, request.Type,
+            request.From, request.To, now, request.PersonId, request.Criterion, cancellationToken);
+        return Ok(new PanelNoticePreviewResponse(request.From, request.To, now, candidates.Count,
+            candidates.Select(x => new PanelNoticePreviewItem(x.PersonId, x.UserId, x.Name,
+                AddExtra(x.Message, request.ExtraText), x.Analysis.Days.Select(d => d.Day).ToArray())).ToArray()));
+    }
+
+    [HttpPost("panel-send")]
+    [EnableRateLimiting("account")]
+    public async Task<ActionResult<PanelNoticeSendResponse>> PanelSend(PanelNotificationRequest request,
+        [FromQuery] Guid? organizationId, CancellationToken cancellationToken)
+    {
+        if (ValidatePanel(request) is { } invalid) return invalid;
+        if (request.RequestId == Guid.Empty) return ApiProblem(400, "RequestId is required.", "invalid_request_id");
+        var scopedOrganizationId = ScopedOrganizationId;
+        var key = $"manual:{CurrentUserId}:{request.RequestId}";
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request))));
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({scopedOrganizationId.ToString()}, 371))", cancellationToken);
+        var existing = await db.Set<TimeNotificationDispatch>().SingleOrDefaultAsync(x =>
+            x.OrganizationId == scopedOrganizationId && x.DeduplicationKey == key, cancellationToken);
+        if (existing is not null)
+            return existing.RequestHash == hash
+                ? Ok(new PanelNoticeSendResponse(existing.Id, existing.RecipientCount))
+                : ApiProblem(409, "Request identifier already used.", "notification_request_conflict");
+        if (!await IsNoticeDay(cancellationToken))
+            return ApiProblem(400, "Notifications are not sent on weekends or holidays.", "notification_non_working_day");
+        if (!await db.Organizations.AnyAsync(x => x.Id == scopedOrganizationId && x.Status == OrganizationStatus.Active, cancellationToken))
+            return ApiProblem(403, "Organization is inactive.", "organization_inactive");
+        var now = clock.UtcNow;
+        if (await db.Set<TimeNotificationDispatch>().AnyAsync(x => x.OrganizationId == scopedOrganizationId &&
+            x.ActorUserId != null && x.CreatedAt > now.AddMinutes(-1), cancellationToken))
+            return ApiProblem(429, "Wait one minute before sending another manual notification.", "notification_cooldown");
+        var candidates = await panel.NoticeCandidatesAsync(scopedOrganizationId, request.Type,
+            request.From, request.To, now, request.PersonId, request.Criterion, cancellationToken);
+        var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
+        var dispatch = new TimeNotificationDispatch
+        {
+            OrganizationId = scopedOrganizationId, ActorUserId = CurrentUserId,
+            DeduplicationKey = key, RequestHash = hash, Message = "Aviso pelo painel",
+            Period = AnalysisPeriod.Custom, Status = NotificationDispatchStatus.Completed,
+            CreatedAt = now, CompletedAt = now, ToleranceMinutes = settings.ToleranceMinutes,
+            SettingsVersion = settings.Version, RecipientCount = candidates.Count
+        };
+        db.Add(dispatch);
+        foreach (var candidate in candidates)
+        {
+            var report = new TimeAnalysisReport
+            {
+                OrganizationId = scopedOrganizationId, DispatchId = dispatch.Id,
+                WorkforcePersonId = candidate.PersonId, UserId = candidate.UserId,
+                DisplayName = candidate.Name, Period = AnalysisPeriod.Custom, CreatedAt = now,
+                AnalysisJson = TimeAnalysisJson.Write(candidate.Analysis)
+            };
+            db.Add(new TimeNotification
+            {
+                OrganizationId = scopedOrganizationId, UserId = candidate.UserId,
+                Report = report, Message = AddExtra(candidate.Message, request.ExtraText), CreatedAt = now
+            });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync("time_control.panel_notification_sent", scopedOrganizationId, CurrentUserId,
+            details: new { dispatch.Id, request.Type, request.From, request.To, request.PersonId, request.Criterion,
+                dispatch.RecipientCount }, cancellationToken: cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(new PanelNoticeSendResponse(dispatch.Id, candidates.Count));
+    }
+
+    private ObjectResult? ValidatePanel(PanelNotificationRequest request)
+    {
+        var today = TimeAnalysisEngine.LocalDate(clock.UtcNow);
+        if (!Enum.IsDefined(request.Type) || request.From == default || request.To < request.From ||
+            request.To > today || request.To.DayNumber - request.From.DayNumber >= 366)
+            return ApiProblem(400, "Invalid panel period or type.", "invalid_panel_notification_period");
+        if (request.PersonId is null && request.Criterion is not ("saldo" or "divergencia"))
+            return ApiProblem(400, "Choose saldo or divergencia.", "invalid_panel_notification_criterion");
+        if (request.PersonId is not null && request.Criterion is not null)
+            return ApiProblem(400, "Criterion is only for everyone above the index.", "invalid_panel_notification_criterion");
+        return null;
+    }
+
+    private static string AddExtra(string message, string? extra) =>
+        string.IsNullOrWhiteSpace(extra) ? message : $"{message}\n{extra.Trim()}";
+
+    private async Task<bool> IsNoticeDay(CancellationToken ct)
+    {
+        var date = TimeAnalysisEngine.LocalDate(clock.UtcNow);
+        return date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) &&
+            !await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == date && x.CountsAsHoliday, ct);
+    }
     [HttpGet("preview")]
     public async Task<ActionResult<TimeDispatchPreviewResponse>> Preview([FromQuery] AnalysisPeriod period, [FromQuery] Guid? userId, [FromQuery] Guid? organizationId, CancellationToken cancellationToken)
     {
@@ -40,6 +138,8 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
         var existing = await db.Set<TimeNotificationDispatch>().SingleOrDefaultAsync(x => x.OrganizationId == scopedOrganizationId && x.DeduplicationKey == key, cancellationToken);
         if (existing is not null)
             return existing.RequestHash == hash ? Ok(ToResponse(existing)) : ApiProblem(409, "Request identifier already used.", "notification_request_conflict");
+        if (!await IsNoticeDay(cancellationToken))
+            return ApiProblem(400, "Notifications are not sent on weekends or holidays.", "notification_non_working_day");
         if (!await db.Organizations.AnyAsync(x => x.Id == scopedOrganizationId && x.Status == OrganizationStatus.Active, cancellationToken))
             return ApiProblem(403, "Organization is inactive.", "organization_inactive");
         var recipientCount = await db.ActiveNotificationRecipients(scopedOrganizationId, request.UserId).CountAsync(cancellationToken);

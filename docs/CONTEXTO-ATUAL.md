@@ -1,5 +1,7 @@
 # Contexto atual — CEP-API
 
+**T6, 10/12/2026:** avisos automáticos só são criados com problema confirmado; agendas padrão CLT 10h/17h e PJ segunda 10h/sexta 17h substituem o lembrete de 11h50. O painel ADM tem prévia e envio próprios com mensagem gerada, seleção recalculada no envio e `requestId`; a caixa pessoal ganhou `read-all` e `affectedDates`. Veja [avisos](time-notifications.md) e [OpenAPI](openapi-current.json). A T2 ainda precisa integrar `EmploymentTypeResolver` e `LimitsPanelService.ActivePeople` para PJ real e remoção. Esta branch não representa publicação.
+
 Revisão de 10/12/2026 na branch `feature/reestruturacao-t4`, baseada na T3. Esta branch ainda não representa produção. A regra aprovada está no [plano de reestruturação](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/blob/main/PLANO-REESTRUTURACAO-2026-12-10.md). A T2 continua em outra branch; `EmploymentTypeResolver` ainda retorna CLT e `LimitsPanelService.ActivePeople` aguarda o indicador persistido de remoção. Até a junção T2, a aba PJ fica vazia e pessoas removidas não podem ser filtradas pelo estado inexistente.
 
 CEP Horas mantém autenticação, convites, recuperação de senha, organizações, importação Monday/VR, histórico, análises e notificações. Os perfis organizacionais são ADM (`OrganizationAdmin`) e Colaborador (`User`). O ADM acessa todas as pessoas da própria organização; o Colaborador, somente a pessoa associada à própria conta. `SystemAdmin` conserva seu papel global e deve selecionar organização nas rotas organizacionais. Os grants Revit/ZWCAD e JWKS permanecem.

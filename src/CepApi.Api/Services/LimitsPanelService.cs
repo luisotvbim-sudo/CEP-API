@@ -7,11 +7,55 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CepApi.Api.Services;
 
+public sealed record PanelNoticeCandidate(Guid PersonId, Guid UserId, string Name,
+    string Message, TimeAnalysisResponse Analysis);
+
 public sealed class LimitsPanelService(AppDbContext db)
 {
     // TODO junção T2: filtrar aqui pelo indicador persistido de pessoa ativa/removida.
     private IQueryable<WorkforcePerson> ActivePeople(Guid organizationId) =>
         db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId);
+
+    public async Task<IReadOnlyList<PanelNoticeCandidate>> NoticeCandidatesAsync(Guid organizationId,
+        EmploymentType type, DateOnly from, DateOnly to, DateTimeOffset now, Guid? personId,
+        string? criterion, CancellationToken ct)
+    {
+        var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(ct);
+        var holidays = await Holidays(from, to, ct);
+        var people = (await ActivePeople(organizationId).Where(x => x.UserId != null &&
+            (!personId.HasValue || x.Id == personId) &&
+            db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active && u.OrganizationId == organizationId))
+            .ToListAsync(ct)).Where(x => EmploymentTypeResolver.Resolve(x) == type).ToArray();
+        var records = await Records(organizationId, people, from, to, ct);
+        var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
+        var result = new List<PanelNoticeCandidate>();
+        foreach (var person in people)
+        {
+            var personRecords = byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]);
+            var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
+                personRecords, type, holidays, settings.Rules(), useStoredToday: true);
+            var total = TimeAnalysisEngine.Aggregate(from, to, now, settings.Rules(), days);
+            if (!personId.HasValue && !(criterion == "saldo" ? Math.Abs(total.SaldoPercentual ?? 0) > settings.LimiteIndice :
+                total.AcimaDivergencia)) continue;
+            var rules = type == EmploymentType.Pj ? settings.Rules() with
+                { PjWeeklyHours = days.Count * settings.PjDailyHours } : settings.Rules();
+            var message = TimeNoticeMessage.Create(total, type, null, rules);
+            if (message is null) continue;
+            result.Add(new PanelNoticeCandidate(person.Id, person.UserId!.Value, person.DisplayName,
+                message, new TimeAnalysisResponse(from, to, now, settings.ToleranceMinutes, days,
+                    total.VrSeconds, total.MondaySeconds, total.DeltaSeconds,
+                    total.AbsoluteDivergenceSeconds, total.HasIssues, settings.Version, [])
+                {
+                    EmploymentType = type, BaseSeconds = total.BaseSeconds,
+                    SaldoPercentual = total.SaldoPercentual, DivergenciaPercentual = total.DivergenciaPercentual,
+                    LimiteIndice = total.LimiteIndice, AcimaSaldo = total.AcimaSaldo,
+                    AcimaDivergencia = total.AcimaDivergencia, DiasContados = total.DiasContados,
+                    Folgas = total.Folgas, SemPonto = total.SemPonto, DiasMortos = total.DiasMortos,
+                    DiasForaDoLimite = total.DiasForaDoLimite, SemanasForaDoLimite = total.SemanasForaDoLimite
+                }));
+        }
+        return result;
+    }
 
     public async Task<LimitsPanelResponse> ReadAsync(Guid organizationId, EmploymentType type,
         DateOnly from, DateOnly to, DateTimeOffset now, string? sort, bool descending,

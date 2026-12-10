@@ -14,17 +14,22 @@ public sealed class TimeNotificationScheduler(AppDbContext db, IClock clock)
         var now = clock.UtcNow;
         var today = TimeAnalysisEngine.LocalDate(now);
         var midnight = TimeAnalysisEngine.StartOfDay(today);
-        var schedules = settings.AutomaticEnabled && today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)
+        var businessDay = today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) &&
+            !await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == today && x.CountsAsHoliday, cancellationToken);
+        var schedules = settings.AutomaticEnabled && businessDay
             ? await db.Set<TimeNotificationSchedule>().AsNoTracking().Where(x => !x.IsDeleted && x.IsEnabled).ToListAsync(cancellationToken) : [];
         var organizations = await db.Organizations.AsNoTracking().Where(x => x.Status == OrganizationStatus.Active &&
             db.WorkforcePeople.Any(p => p.OrganizationId == x.Id && p.UserId != null)).Select(x => x.Id).ToArrayAsync(cancellationToken);
         // Compute due slots once. Enabling/changing settings never replays earlier slots.
         // Reports and automatic notices only cover business days.
         var dueSlots = new List<(string Key, TimeNotificationSchedule? Schedule, DateTimeOffset At)>();
-        if (today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+        if (businessDay)
             dueSlots.Add(($"report:{today:yyyy-MM-dd}", null, midnight));
         foreach (var schedule in schedules)
         {
+            if (schedule.Kind == NotificationScheduleKind.Lunch ||
+                schedule.Kind == NotificationScheduleKind.PjPreviousWeek && today.DayOfWeek != DayOfWeek.Monday ||
+                schedule.Kind == NotificationScheduleKind.PjWeekProgress && today.DayOfWeek != DayOfWeek.Friday) continue;
             var due = midnight.Add(schedule.LocalTime.ToTimeSpan());
             if (due <= now && due >= settings.UpdatedAt)
                 dueSlots.Add(($"schedule:{schedule.Id}:{today:yyyy-MM-dd}", schedule, due));
@@ -46,7 +51,8 @@ public sealed class TimeNotificationScheduler(AppDbContext db, IClock clock)
                     Message = schedule?.Message ?? "Relatório do dia anterior",
                     ScheduleId = schedule?.Id,
                     Kind = schedule?.Kind,
-                    Period = schedule is null || schedule.Kind == NotificationScheduleKind.PreviousDay ? AnalysisPeriod.PreviousDay : AnalysisPeriod.Daily,
+                    Period = schedule is null || schedule.Kind == NotificationScheduleKind.PreviousDay ? AnalysisPeriod.PreviousDay :
+                        schedule.Kind is NotificationScheduleKind.PjPreviousWeek or NotificationScheduleKind.PjWeekProgress ? AnalysisPeriod.Weekly : AnalysisPeriod.Daily,
                     ReportOnly = schedule is null,
                     CreatedAt = due,
                     ToleranceMinutes = settings.ToleranceMinutes,

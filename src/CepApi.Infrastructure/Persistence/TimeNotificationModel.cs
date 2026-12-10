@@ -38,11 +38,12 @@ internal static class TimeNotificationModel
             e.Property(x => x.Message).HasMaxLength(2000);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.Version).IsConcurrencyToken();
-            e.HasIndex(x => x.LocalTime).IsUnique().HasFilter("NOT \"IsDeleted\"");
+            e.HasIndex(x => new { x.LocalTime, x.Kind }).IsUnique().HasFilter("NOT \"IsDeleted\"");
             e.HasData(
-                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f011", 10, 0, NotificationScheduleKind.PreviousDay, "Confira as pendências de ontem."),
-                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f012", 11, 50, NotificationScheduleKind.Lunch, "Estamos perto do almoço. Lembre-se de pausar seus registros."),
-                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f013", 17, 0, NotificationScheduleKind.EndOfDay, "Estamos perto do fim do expediente. Confira e encerre seus registros."));
+                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f011", 10, 0, NotificationScheduleKind.PreviousDay, "Aviso CLT do dia anterior"),
+                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f013", 17, 0, NotificationScheduleKind.EndOfDay, "Aviso CLT de hoje"),
+                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f014", 10, 0, NotificationScheduleKind.PjPreviousWeek, "Aviso PJ da semana anterior"),
+                Schedule("03321a5f-3dd2-4eb8-86ec-c9e154f3f015", 17, 0, NotificationScheduleKind.PjWeekProgress, "Aviso PJ da semana atual"));
         });
         b.Entity<TimeNotificationDispatch>(e =>
         {

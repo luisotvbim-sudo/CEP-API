@@ -1,55 +1,26 @@
-# Análises e notificações — implementação
+# Avisos de horas — T6
 
-Contrato funcional aprovado: [regras do produto](conciliacao-horas/contrato-analises-notificacoes.md). Revisão: 04/10/2026, código base `b36c6e149b42253b44860d98c6ffe44f98c53dd6`. Descreve os componentes versionados; versão implantada e funcionamento do worker exigem verificação operacional.
+Esta branch parte da T3/T4 e não representa produção. O cálculo permanece em `TimeAnalysisEngine`; `EmploymentTypeResolver` e o filtro de pessoas ativas de `LimitsPanelService` aguardam a junção T2. O envio automático nasce desligado.
 
-## Motor e armazenamento
+## Agendas padrão
 
-`TimeAnalysisEngine` é o único motor de períodos/cálculos. São Paulo define o dia de negócio; instantes persistidos permanecem UTC. A infraestrutura lê as fontes necessárias com o mesmo corte, inclui sessões que cruzam as fronteiras do período e armazena o resultado individual. Deduplica mesma chave externa, mas soma intervalos de sessões distintas, mesmo se simultâneos. Sábado e domingo são excluídos. Totais, saldo e divergência absoluta somam os dias contados; percentuais exigem base positiva. Sem fonte completa, os dias afetados permanecem inconclusivos. Semana começa segunda-feira; sprint 1–14 e 15–fim do mês, limitada ao instante do pedido. Valores usam segundos; tolerância CLT global inicial de **30 minutos**, simétrica, com ocorrência apenas acima do limite. PJ usa meta inicial de 8h/dia, 40h/semana e limites de 1h/5h. Saldos opostos não anulam a divergência absoluta.
+| Tipo | Dia e hora de São Paulo | Período | Condição |
+|---|---|---|---|
+| CLT | Segunda a sexta, 10h | Dia útil anterior | Diferença maior que a tolerância ou problema confirmado no registro |
+| CLT | Segunda a sexta, 17h | Hoje até 17h | Mesma condição |
+| PJ | Segunda, 10h | Segunda a sexta anteriores | Total fora de 40h ± 5h |
+| PJ | Sexta, 17h | Semana atual até 17h | Total fora de 40h ± 5h |
 
-A migration `GlobalTimeAnalysisNotifications` cria o schema `time_control` e tabelas `app_settings`, `notification_schedules`, `notification_dispatches`, `analysis_reports`, `notifications`. A migration T3 `TimeCalendarAndIndices` adiciona limites globais e feriados com carga de Belo Horizonte; facultativos começam sem contar como feriado. Configurações/agendas/feriados são globais; relatórios, envios e destinatários permanecem organizacionais. É necessário verificar os grants do papel runtime após a migration em produção.
+Não há agenda em sábado, domingo ou feriado com `countsAsHoliday=true`. A agenda antiga de 11h50 é desativada pela migration `RestructureTimeNotificationSchedules`. Os quatro horários são editáveis; o tipo da agenda define público e período. Relatórios internos podem ser gravados sem aviso. Fonte indisponível e resultado dentro do limite não geram notificação. Mensagens curtas são geradas pela API, com valor e data; o texto de configuração da agenda não substitui a mensagem calculada.
 
-Há agendas iniciais às 10h, 11h50 e 17h. O envio automático nasce **desativado** e pode ser habilitado na tela global após configurar e homologar as fontes. O worker funciona por padrão; `TimeNotifications:WorkerEnabled=false` desativa processamento em ambientes de teste. Sem worker os pedidos permanecem pendentes, não são entregues.
+## Painel ADM
 
-## API
+`POST /api/v1/organization/time-control/notification-dispatches/panel-preview` e `POST .../panel-send` recebem o mesmo JSON: `requestId` (UUID; obrigatório no envio), `type` (`clt`/`pj`), `from`, `to` (datas inclusivas, até 366 dias, sem futuro), `personId` (UUID para uma pessoa; `null` para todos), `criterion` (`saldo` ou `divergencia` quando `personId=null`) e `extraText` opcional de até 200 caracteres. `SystemAdmin` informa `organizationId` na query; `OrganizationAdmin` usa a própria organização. A prévia retorna `recipientCount` e `recipients` com `personId`, `userId`, `name`, `message` e `dates`, sem persistir aviso. O envio recarrega o histórico e o índice no snapshot do momento, retorna HTTP 200 com `dispatchId` e `recipientCount`, persiste relatórios e avisos atomicamente e registra inclusive zero destinatários. O cliente não envia lista de destinatários. Repetir `requestId` com o mesmo conteúdo retorna o envio existente; conteúdo diferente dá 409. Aplica-se o intervalo de um minuto entre envios da organização e o limitador por conta.
 
-Todas as rotas abaixo usam prefixo `/api/v1` e autenticação. O OpenAPI gerado pela aplicação é o contrato tipado de referência.
+O painel usa histórico já importado, como o painel de limites; a prévia e o envio não sincronizam Monday/VR. Para `saldo`, a seleção usa o valor absoluto do percentual; para `divergencia`, usa a soma das diferenças diárias absolutas. Pessoas sem índice calculável não entram. Pessoa individual só recebe aviso se houver problema confirmado. O resultado pode mudar entre prévia e envio; `recipientCount` do envio é o número efetivamente gravado na transação. Texto adicional do ADM vai após a frase gerada. Envios manuais também são bloqueados em sábado, domingo ou feriado que conta.
 
-| Rotas | Acesso |
-|---|---|
-| `GET/PATCH /time-control/settings` | SystemAdmin e OrganizationAdmin; configuração global, sem organização selecionada. PATCH exige versão atual. |
-| `GET/POST/PATCH/DELETE /time-control/holidays` | Mesmos administradores; data única, tipo nacional/municipal/facultativo, edição e exclusão com versão. |
-| `GET/POST /time-control/notification-schedules` | Mesmos administradores globais. |
-| `PATCH/DELETE /time-control/notification-schedules/{id}` | Versão obrigatória (query no DELETE); exclusão lógica/auditoria. Horário com precisão de minuto; sem horários duplicados. |
-| `GET /organization/time-control/notification-dispatches/preview` | Administrador no escopo; devolve período, corte e quantidade elegível, sem enviar. |
-| `POST /organization/time-control/notification-dispatches` | Administrador no escopo; mensagem, `userId` ou null para todos, período daily/weekly/sprint, `requestId`. HTTP 202 significa fila persistida. |
-| `GET /organization/time-control/notification-dispatches` | Histórico paginado do escopo, estado, quantidade e falha de fonte. |
-| `GET /organization/time-control/analyses` | Relatórios persistidos com escopo de pessoa/organização; filtros de pessoa, período, dia e ocorrência. Não gera uma nova consulta externa. |
-| `GET /me/notifications` | Caixa individual paginada; filtros unreadOnly e pendingOnly. Pendente para entrega = ainda não entregue e não lida. |
-| `POST /me/notifications/received` | Confirma recebimento de até 100 IDs próprios; não marca leitura. |
-| `POST /me/notifications/{id}/read` | Marca somente notificação própria como lida; não resolve ocorrência. |
-
-SystemAdmin passa `organizationId` nas rotas organizacionais. “Todos” significa contas ativas associadas a identidades na organização autorizada. Colaboradores não enviam avisos; consultam a própria caixa e os relatórios permitidos. Alterações globais, exclusões e pedidos administrativos têm auditoria.
-
-## Processamento e proteção contra excesso
-
-- Worker a cada 30 segundos, com exclusão mútua PostgreSQL entre instâncias.
-- Relatório do dia útil anterior gerado uma vez de segunda a sexta, sem popup. Não existem jornadas após meia-noite.
-- Agendas disparam somente de segunda a sexta. Às 10h, só problemas confirmados do dia útil anterior; segunda-feira consulta sexta-feira. Falha de fonte sozinha não vira cobrança às 10h.
-- Em cada execução, cada pessoa recebe no máximo uma notificação consolidada. Resultado e notificação são persistidos atomicamente. Retentativas de processamento não duplicam registros.
-- Envio manual com mesma chave e conteúdo devolve o pedido existente; reutilização com conteúdo diferente gera conflito. Há intervalo mínimo de um minuto entre pedidos manuais da mesma organização, além do rate limiting por conta.
-- Excluir/desativar agenda impede novas execuções; histórico já emitido é preservado. O processamento revalida habilitação e acesso antes de gerar resultados.
-- Cliente Windows busca todas as páginas pendentes ao iniciar/reconectar, mantém recibos por conta e agrupa o atraso em um único aviso. Central preserva não lidas; ler e receber são operações distintas.
-
-## Limites explícitos
-
-As [duas rotas transitórias de energia](power-action-check.md) retornam sempre `allowed` para ações válidas, sem consultar fontes.
-
-- O agendador recupera horários devidos do mesmo dia civil após consulta lenta ou indisponibilidade, preservando o corte original; cliente identifica atraso e agrupa popups. Habilitação/alteração da configuração global não recria horários anteriores à alteração. Execuções de dias anteriores que nunca foram enfileiradas não são reconstruídas. Notificações já geradas no servidor continuam pendentes e são recuperadas integralmente, independentemente do dia.
-- Há feriados editáveis para CLT; férias/afastamentos permanecem fora deste contrato. Envios manuais continuam disponíveis.
-- CLT com Monday e sem VR é `sem_ponto`, fora dos somatórios; sem ambas as fontes é folga. PJ sem Monday é dia morto de 0h. Dias incompletos não anulam os totais dos dias contados.
-- Relatórios são snapshots imutáveis, consultados por data de geração; não há workflow de justificativa/aprovação nesta entrega. Consulta da lista não atualiza fontes. Novos envios e execuções produzem nova análise.
-- Execução de energia, distribuição e atualização MSI pertencem ao CEP-FRONT. A API somente fornece a decisão de energia; este contrato de notificações não determina o estado publicado do instalador.
+`GET /api/v1/me/notifications` inclui `affectedDates` para navegação no app e na web. `POST /api/v1/me/notifications/read-all` retorna 204 e marca como lidas apenas as notificações não lidas da conta autenticada. Recebimento e leitura continuam separados. A rota manual anterior permanece para clientes existentes, mas seu processamento também só cria avisos com problema. `GET .../preview` anterior mostra apenas a contagem de elegíveis, sem prévia de texto; T8 deve usar as rotas `panel-*`.
 
 ## Publicação
 
-Validar build, unidades, integração PostgreSQL, migration sem alteração de modelo pendente e stack HTTPS com papel runtime limitado. A migration deve ser aplicada explicitamente com backup validado antes da API atualizada. Integrar backend antes do frontend que consome essas rotas. Não habilitar automaticamente fontes externas nem publicar seus tokens no cliente. Após implantação, homologar um envio para conta de teste, recuperação offline, deduplicação e só então habilitar agendas globais.
+Aplicar a migration explicitamente com backup validado antes da API. A migration preserva horários editados e desativa apenas a agenda padrão antiga de 11h50; o worker ignora agendas `Lunch` antigas. Integrar T2 para obter PJ real e pessoas removidas, e publicar o Front T8 alinhado ao OpenAPI, inclusive a allowlist nativa. Build/testes locais não comprovam cobertura das fontes, envio automático em produção nem entrega ao desktop.

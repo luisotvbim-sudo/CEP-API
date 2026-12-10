@@ -1,5 +1,7 @@
 # Decisões e pendências — CEP-API
 
+**T6, 10/12/2026:** decisão 5-c do plano: nenhum aviso de horas corretas ou fonte indisponível; relatório interno pode existir sem notificação. Para o painel, `saldo` seleciona pelo módulo do percentual (inclui déficit), `divergencia` pelo percentual absoluto acumulado; índice sem base fica fora. Prévia lê histórico importado, e o envio refaz a leitura na transação PostgreSQL e retorna o total efetivo. Um `requestId` com zero destinatários também fica registrado para garantir idempotência. Texto livre do ADM é só complemento curto da frase gerada. Envios manuais ficam bloqueados em sábado, domingo e feriado que conta. Essas escolhas e o contrato aguardam a integração Front T8; não comprovam dados PJ antes da T2 nem fontes reais atualizadas.
+
 > **T3, 10/12/2026:** o plano de reestruturação prevalece sobre as regras antigas abaixo. Times, liderança, energia, PIN e telemetria estão descontinuados. Calendário, totais parciais e índice são descritos no [contexto atual](CONTEXTO-ATUAL.md). A T2 ainda precisa ser integrada para ativar PJ por pessoa.
 
 Decisões de implementação T3: `acimaSaldo` compara o saldo percentual **assinado** com o limite; `acimaDivergencia` compara a divergência não negativa. Ambos usam `>` estrito. A semana PJ só recebe comparação de 40h ± 5h quando segunda a sexta inteiras estão no intervalo; os períodos livres continuam usando 8h por dia útil. Um dia PJ sem registro recebe status `dia_morto` e também a ocorrência de limite diário, pois a diferença é −8h. O seed considera todo `facultativo` como não feriado até edição do ADM. Essas escolhas devem ser revistas na junção T2/T4 se o produto exigir outro significado para o filtro de saldo.
@@ -46,7 +48,7 @@ Fontes: [contrato aprovado](conciliacao-horas/contrato-analises-notificacoes.md)
 | D-06 | Prazo de lançamento, limite de atualidade e recuperação de execução perdida em outro dia |
 | D-07 | Casos/justificativas, mudança após fechamento, reabertura e competência mensal |
 | D-08 | Feriados/férias/afastamentos/escalas e política de reuniões/treinamentos/dias dispensados |
-| D-09 | Prazos/escalonamento/delegação e mensagens livres sem análise; eventual restrição de envio manual no fim de semana |
+| D-09 | Prazos/escalonamento/delegação e eventual política de mensagens administrativas fora da análise; envios de horas em fins de semana e feriados que contam já estão bloqueados na T6 |
 | D-10 | Planilha/PDF, impressão, colunas e comentários exportados |
 | D-11 | Retenção/remoção de relatórios/notificações/auditoria/casos/anexos e prova de backup/restore externo |
 | D-12 | Download/impressão no WebView e homologação Windows do instalador/atualizador na versão responsável |

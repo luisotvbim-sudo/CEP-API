@@ -60,7 +60,8 @@ public sealed class TimeSettingsController(AppDbContext db, IClock clock, IAudit
 
     private async Task<ActionResult<TimeScheduleResponse>> Save(Guid? id, TimeScheduleRequest request, CancellationToken cancellationToken)
     {
-        if (!Enum.IsDefined(request.Kind) || request.LocalTime.Ticks % TimeSpan.TicksPerMinute != 0 || string.IsNullOrWhiteSpace(request.Message))
+        if (!Enum.IsDefined(request.Kind) || request.Kind == NotificationScheduleKind.Lunch ||
+            request.LocalTime.Ticks % TimeSpan.TicksPerMinute != 0 || string.IsNullOrWhiteSpace(request.Message))
             return ApiProblem(400, "Invalid schedule. Use minute precision and a message.", "invalid_schedule");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var schedule = id.HasValue ? await db.Set<TimeNotificationSchedule>().SingleOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken) : new TimeNotificationSchedule { Message = request.Message.Trim() };

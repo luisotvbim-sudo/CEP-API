@@ -45,10 +45,24 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
             await FailAsync(dispatch, "schedule_disabled", cancellationToken);
             return;
         }
+        var dispatchDate = TimeAnalysisEngine.LocalDate(dispatch.CreatedAt);
+        if (dispatch.ScheduleId.HasValue && (dispatchDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
+            await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == dispatchDate && x.CountsAsHoliday, cancellationToken)))
+        {
+            await FailAsync(dispatch, "non_working_day", cancellationToken);
+            return;
+        }
         var people = await db.ActiveNotificationRecipients(dispatch.OrganizationId, dispatch.UserId).AsNoTracking()
             .Include(x => x.MondayIdentity).Include(x => x.VrMaisIdentity).ToListAsync(cancellationToken);
+        if (dispatch.Kind is NotificationScheduleKind.PreviousDay or NotificationScheduleKind.EndOfDay)
+            people = people.Where(x => EmploymentTypeResolver.Resolve(x) == EmploymentType.Clt).ToList();
+        if (dispatch.Kind is NotificationScheduleKind.PjPreviousWeek or NotificationScheduleKind.PjWeekProgress)
+            people = people.Where(x => EmploymentTypeResolver.Resolve(x) == EmploymentType.Pj).ToList();
         // Captured at enqueue: every recipient and both sources share the same cutoff.
-        var window = TimeAnalysisEngine.ResolvePeriod(dispatch.Period, dispatch.CreatedAt);
+        var window = dispatch.Kind == NotificationScheduleKind.PjPreviousWeek
+            ? new AnalysisWindow(TimeAnalysisEngine.LocalDate(dispatch.CreatedAt).AddDays(-7),
+                TimeAnalysisEngine.LocalDate(dispatch.CreatedAt).AddDays(-3), dispatch.CreatedAt)
+            : TimeAnalysisEngine.ResolvePeriod(dispatch.Period, dispatch.CreatedAt);
         var (snapshots, sourceStates) = await freshAnalysis.FetchAsync(people, window, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (dispatch.ScheduleId.HasValue)
@@ -62,6 +76,12 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
             if (!settings.AutomaticEnabled || schedule is null || !schedule.IsEnabled || schedule.IsDeleted)
             {
                 await FailAsync(dispatch, "schedule_disabled", cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return;
+            }
+            if (await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == dispatchDate && x.CountsAsHoliday, cancellationToken))
+            {
+                await FailAsync(dispatch, "non_working_day", cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return;
             }
@@ -102,21 +122,16 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
                 AnalysisJson = TimeAnalysisJson.Write(response)
             };
             db.Add(report);
-            var hasConfirmedError = analysis.SemanasForaDoLimite > 0 ||
-                analysis.Days.Any(x => x.Issues.Any(i => i is "odd_punches" or "running_timer" or "above_tolerance"));
-            // The 10:00 reminder is only for an identified error yesterday, not
-            // a missing weekend record or an unavailable upstream service.
-            if (dispatch.ReportOnly || dispatch.Kind == NotificationScheduleKind.PreviousDay && !hasConfirmedError) continue;
-            var outcome = hasConfirmedError ? "Há registros que precisam de ajuste."
-                : analysis.DeltaSeconds is null ? "Não foi possível conferir todas as horas. Consulte a qualidade das fontes."
-                : "Suas horas estão dentro da tolerância até o momento analisado.";
+            var result = TimeAnalysisEngine.Aggregate(window.From, window.To, window.Cutoff, rules, analysis.Days);
+            var outcome = TimeNoticeMessage.Create(result, EmploymentTypeResolver.Resolve(person), dispatch.Kind, rules);
+            if (dispatch.ReportOnly || outcome is null) continue;
             db.Add(new TimeNotification
             {
                 OrganizationId = person.OrganizationId,
                 UserId = person.UserId.Value,
                 Report = report,
                 ReportId = report.Id,
-                Message = $"{dispatch.Message}\n{outcome}",
+                Message = outcome,
                 CreatedAt = clock.UtcNow
             });
             dispatch.RecipientCount++;

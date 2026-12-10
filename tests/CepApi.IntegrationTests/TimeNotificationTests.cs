@@ -88,7 +88,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
-    public async Task Processor_persists_individual_results_and_retries_do_not_duplicate_delivery()
+    public async Task Processor_persists_clean_report_without_notification_and_retries_do_not_duplicate()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         var person = await Associate(admin);
@@ -113,10 +113,10 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         await processor.TickAsync(Ct);
         await processor.TickAsync(Ct);
         Assert.Equal(NotificationDispatchStatus.Completed, dispatch.Status);
-        Assert.Equal(1, dispatch.RecipientCount);
+        Assert.Equal(0, dispatch.RecipientCount);
         var report = Assert.Single(await db.Set<TimeAnalysisReport>().Where(x => x.DispatchId == dispatch.Id).ToListAsync(Ct));
         Assert.Equal(person.Id, report.WorkforcePersonId);
-        Assert.Equal(1, await db.Set<TimeNotification>().CountAsync(x => x.ReportId == report.Id, Ct));
+        Assert.Equal(0, await db.Set<TimeNotification>().CountAsync(x => x.ReportId == report.Id, Ct));
         var analysis = System.Text.Json.JsonSerializer.Deserialize<TimeAnalysisResponse>(report.AnalysisJson, SecurityFixture.Json)!;
         Assert.Equal(0L, analysis.DeltaSeconds);
         Assert.Equal(13800L, analysis.VrSeconds);
@@ -129,7 +129,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         using var client = await Client(admin);
         const string path = "/api/v1/time-control/notification-schedules";
-        var request = new TimeScheduleRequest(new TimeOnly(9, 37), " Reminder ", NotificationScheduleKind.Lunch, false);
+        var request = new TimeScheduleRequest(new TimeOnly(9, 37), " Reminder ", NotificationScheduleKind.EndOfDay, false);
         var created = await client.PostAsJsonAsync(path, request, SecurityFixture.Json, Ct);
         created.EnsureSuccessStatusCode();
         var schedule = (await created.Content.ReadFromJsonAsync<TimeScheduleResponse>(SecurityFixture.Json, Ct))!;
@@ -200,7 +200,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
-    public async Task Source_failure_sends_inconclusive_result_and_never_claims_hours_are_correct()
+    public async Task Source_failure_keeps_report_without_notification()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         await Associate(admin);
@@ -228,9 +228,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         var result = System.Text.Json.JsonSerializer.Deserialize<TimeAnalysisResponse>(report.AnalysisJson, SecurityFixture.Json)!;
         Assert.Null(result.DeltaSeconds);
         Assert.Contains(result.Sources, x => x.Source == ExternalWorkforceSource.Monday && x.Status == "incomplete");
-        var notification = await db.Set<TimeNotification>().SingleAsync(x => x.ReportId == report.Id, Ct);
-        Assert.Contains("Não foi possível", notification.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("dentro da tolerância", notification.Message, StringComparison.Ordinal);
+        Assert.False(await db.Set<TimeNotification>().AnyAsync(x => x.ReportId == report.Id, Ct));
     }
 
     [Fact]
@@ -256,6 +254,35 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
             Assert.Equal(0, await db.Set<TimeNotification>().CountAsync(x => x.OrganizationId == user.OrganizationId, Ct));
         }
         finally { settings.AutomaticEnabled = previous; await db.SaveChangesAsync(Ct); }
+    }
+
+    [Fact]
+    public async Task Counting_holiday_creates_no_automatic_dispatch()
+    {
+        var user = await fixture.CreateUserAsync();
+        await Associate(user);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var settings = await db.Set<TimeControlSettings>().SingleAsync(Ct);
+        var previous = settings.AutomaticEnabled;
+        var date = new DateOnly(2026, 9, 29);
+        var holiday = new TimeControlHoliday { Date = date, Name = "Teste", Type = "municipal", CountsAsHoliday = true };
+        settings.AutomaticEnabled = true;
+        db.Add(holiday);
+        await db.SaveChangesAsync(Ct);
+        try
+        {
+            await CreateProcessor(db, new FixedClock(DateTimeOffset.Parse("2026-09-29T20:00:00Z")),
+                [new FakeSource(ExternalWorkforceSource.Monday), new FakeSource(ExternalWorkforceSource.VrMais)])
+                .TickAsync(Ct);
+            Assert.False(await db.Set<TimeNotificationDispatch>().AnyAsync(x => x.OrganizationId == user.OrganizationId, Ct));
+        }
+        finally
+        {
+            settings.AutomaticEnabled = previous;
+            db.Remove(holiday);
+            await db.SaveChangesAsync(Ct);
+        }
     }
 
     private async Task<WorkforcePerson> Associate(ApplicationUser user)
@@ -387,6 +414,90 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         db.Add(dispatch); db.Add(notification);
         await db.SaveChangesAsync(Ct);
         return notification.Id;
+    }
+
+    [Fact]
+    public async Task Read_all_marks_only_own_notifications()
+    {
+        var owner = await fixture.CreateUserAsync();
+        var other = await fixture.CreateUserAsync();
+        var ownId = await SeedNotification(owner);
+        var foreignId = await SeedNotification(other);
+        using var client = await Client(owner);
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.PostAsync("/api/v1/me/notifications/read-all", null, Ct)).StatusCode);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.NotNull((await db.Set<TimeNotification>().SingleAsync(x => x.Id == ownId, Ct)).ReadAt);
+        Assert.Null((await db.Set<TimeNotification>().SingleAsync(x => x.Id == foreignId, Ct)).ReadAt);
+    }
+
+    [Fact]
+    public async Task Panel_preview_does_not_send_and_send_recalculates_current_index()
+    {
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var first = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var second = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var firstPerson = await Associate(first);
+        var secondPerson = await Associate(second);
+        var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow).AddDays(-1);
+        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            void Add(WorkforcePerson p)
+            {
+                var start = TimeAnalysisEngine.StartOfDay(day).AddHours(8);
+                db.Add(new WorkforceTimeRecord { OrganizationId = p.OrganizationId,
+                    ExternalIdentityId = p.MondayIdentityId, Source = ExternalWorkforceSource.Monday,
+                    ExternalKey = Guid.NewGuid().ToString(), WorkDate = day, State = "closed",
+                    StartedAt = start, EndedAt = start.AddHours(6), DurationSeconds = 6 * 3600 });
+                db.Add(new WorkforceTimeRecord { OrganizationId = p.OrganizationId,
+                    ExternalIdentityId = p.VrMaisIdentityId, Source = ExternalWorkforceSource.VrMais,
+                    ExternalKey = Guid.NewGuid().ToString(), WorkDate = day, State = "reported",
+                    DurationSeconds = 8 * 3600 });
+            }
+            Add(firstPerson); Add(secondPerson);
+            await db.SaveChangesAsync(Ct);
+        }
+        using var client = await Client(admin);
+        var request = new PanelNotificationRequest(Guid.NewGuid(), EmploymentType.Clt, day, day,
+            null, "divergencia", null);
+        var preview = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview", request,
+            SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(2, preview.RecipientCount);
+        Assert.All(preview.Recipients, x => Assert.Contains("2h", x.Message));
+        var saldoPreview = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview",
+            request with { Criterion = "saldo" }, SecurityFixture.Json, Ct))
+            .Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(2, saldoPreview.RecipientCount); // Negative balance exceeds 7% in magnitude.
+        var singlePreview = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview",
+            request with { PersonId = firstPerson.Id, Criterion = null, ExtraText = "Conferir lançamento" },
+            SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(1, singlePreview.RecipientCount);
+        Assert.Contains("Conferir lançamento", Assert.Single(singlePreview.Recipients).Message);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.False(await db.Set<TimeNotification>().AnyAsync(x => x.OrganizationId == admin.OrganizationId, Ct));
+            await db.WorkforceTimeRecords.Where(x => x.ExternalIdentityId == secondPerson.MondayIdentityId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.DurationSeconds, 8 * 3600)
+                    .SetProperty(x => x.EndedAt, TimeAnalysisEngine.StartOfDay(day).AddHours(16)), Ct);
+        }
+        var sent = await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request, SecurityFixture.Json, Ct);
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        var response = (await sent.Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(1, response.RecipientCount);
+        var retry = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request,
+            SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(response.DispatchId, retry.DispatchId);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(1, await db.Set<TimeNotification>().CountAsync(x => x.OrganizationId == admin.OrganizationId, Ct));
+            Assert.True(await db.Set<TimeNotification>().AnyAsync(x => x.UserId == first.Id, Ct));
+            Assert.False(await db.Set<TimeNotification>().AnyAsync(x => x.UserId == second.Id, Ct));
+        }
     }
 
     private static TimeNotificationProcessor CreateProcessor(AppDbContext db, IClock clock, IEnumerable<IExternalWorkforceTimeSource> sources)
