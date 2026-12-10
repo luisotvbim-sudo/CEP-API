@@ -12,6 +12,14 @@ assert Counter(p["kind"] for p in roster) == {"CLT": 38, "PJ": 7}
 assert len(days) in (90, 91)
 assert all(day.weekday() < 5 and day not in server.HOLIDAYS for day in days)
 assert len({p["id"] for p in roster}) == len({p["email"] for p in roster}) == 45
+assert {p["vr_id"] for p in roster if p.get("missing_recent_punch")} == {"2006", "2032"}
+recent_day = max(day for day in days if day < datetime.now(server.TZ).date())
+for vr_id in ("2006", "2032"):
+    request = {"report": {"employee_id": vr_id, "start_date": recent_day.isoformat(),
+                          "end_date": recent_day.isoformat()}}
+    rows = server.vr(request, "/external_api/v1/reports/time_cards")["data"][0]["data"]
+    expected = 4 if vr_id in scenario.get("adjusted_recent_punches", []) else 3
+    assert len(rows) == expected
 
 for person in roster:
     for day in days:

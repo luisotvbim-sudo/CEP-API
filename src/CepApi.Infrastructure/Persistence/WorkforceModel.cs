@@ -92,5 +92,17 @@ internal static class WorkforceModel
             entity.HasOne(x => x.ExternalIdentity).WithMany().HasForeignKey(x => x.ExternalIdentityId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+        builder.Entity<PunchJustification>(entity =>
+        {
+            entity.ToTable("punch_justifications", "time_control");
+            entity.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(x => new { x.WorkforcePersonId, x.Date, x.Time }).IsUnique();
+            entity.HasIndex(x => new { x.State, x.ExpiresAt });
+            entity.HasOne<WorkforcePerson>().WithMany().HasForeignKey(x => x.WorkforcePersonId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }

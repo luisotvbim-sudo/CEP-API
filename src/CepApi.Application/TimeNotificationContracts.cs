@@ -21,6 +21,7 @@ public sealed record TimeDispatchResponse(Guid Id, NotificationDispatchStatus St
 public sealed record TimeNotificationResponse(Guid Id, string Message, DateTimeOffset CreatedAt, DateTimeOffset? ReadAt, DateTimeOffset? DeliveredAt, TimeAnalysisResponse Analysis)
 {
     public IReadOnlyList<DateOnly> AffectedDates { get; init; } = [];
+    public string Type { get; init; } = "hours";
 }
 public sealed record TimeReportResponse(Guid Id, Guid WorkforcePersonId, Guid UserId, string DisplayName, DateTimeOffset CreatedAt, TimeAnalysisResponse Analysis);
 public sealed record TimeDispatchPreviewResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff, int RecipientCount);

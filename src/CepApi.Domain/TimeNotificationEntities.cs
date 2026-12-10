@@ -1,6 +1,6 @@
 namespace CepApi.Domain;
 
-public enum NotificationScheduleKind { PreviousDay, Lunch, EndOfDay, PjPreviousWeek, PjWeekProgress }
+public enum NotificationScheduleKind { PreviousDay, Lunch, EndOfDay, PjPreviousWeek, PjWeekProgress, PunchJustification }
 public enum NotificationDispatchStatus { Pending, Completed, Failed }
 
 public sealed class TimeControlSettings

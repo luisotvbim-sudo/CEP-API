@@ -35,3 +35,7 @@ Após executar `setup.ps1`, o `docker compose down` também requer `FRONT_DIR`, 
 A rede da API, do banco, da web e do simulador é `internal: true`, sem rota Docker de saída. Apenas proxy e Mailpit também entram na rede de borda e publicam portas no loopback do host. O certificado HTTPS do simulador é confiado pela API somente via `SSL_CERT_FILE`. O simulador espelha os campos e a paginação consumidos pela versão atual da API; não é um clone geral das APIs externas.
 
 O Dockerfile local faz restore com auditoria NuGet habilitada, usando os pacotes atualizados na T12.
+
+## Justificativa de ponto no simulador
+
+Fabio (`vr_id: 2006`) e Natália (`vr_id: 2032`) têm uma batida ausente no último dia útil anterior a hoje. Após lançar a justificativa no CEP, edite `tools/fake-sources/scenarios.json` e inclua `"2006"` ou `"2032"` em `adjusted_recent_punches` para simular o ajuste posterior no VR. O simulador relê o arquivo a cada requisição; execute uma sincronização da API para importar o ajuste. Remova o ID da lista para voltar ao cenário de batida faltante.

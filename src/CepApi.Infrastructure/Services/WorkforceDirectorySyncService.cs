@@ -147,8 +147,16 @@ internal sealed class WorkforceDirectorySyncService(
                         idsBySource[run.Source], cancellationToken);
                     run.Status = WorkforceSyncStatus.Succeeded;
                     if (outcome.Time!.Complete)
+                    {
                         await RecordCoverageAsync(organizationId, run.Source, idsBySource[run.Source],
                             outcome.Time.From, outcome.Time.To, visibleUserIds, cancellationToken);
+                        if (run.Source == ExternalWorkforceSource.VrMais)
+                        {
+                            await db.SaveChangesAsync(cancellationToken);
+                            await ReconcileJustificationsAsync(organizationId, idsBySource[run.Source],
+                                outcome.Time.From, outcome.Time.To, cancellationToken);
+                        }
+                    }
                 }
                 catch (ExternalDirectoryException error)
                 {
@@ -359,6 +367,48 @@ internal sealed class WorkforceDirectorySyncService(
                 OrganizationId = organizationId, WorkforcePersonId = personId, Source = source,
                 CoverageFrom = from, CoverageTo = to, CompletedAt = clock.UtcNow
             });
+    }
+
+    private async Task ReconcileJustificationsAsync(Guid organizationId, string[] externalIds,
+        DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var items = await db.PunchJustifications.Where(x => x.OrganizationId == organizationId &&
+            x.State == PunchJustificationState.Pendente && x.ExpiresAt <= now &&
+            x.Date >= from && x.Date <= to).ToListAsync(ct);
+        if (items.Count == 0) return;
+        var personIds = items.Select(x => x.WorkforcePersonId).Distinct().ToArray();
+        var people = await db.WorkforcePeople.AsNoTracking().Include(x => x.VrMaisIdentity)
+            .Where(x => personIds.Contains(x.Id) && x.VrMaisIdentityId != null)
+            .ToDictionaryAsync(x => x.Id, ct);
+        var identityIds = people.Values.Where(x => externalIds.Contains(x.VrMaisIdentity.ExternalId))
+            .Select(x => x.VrMaisIdentityId!.Value).ToArray();
+        var records = await db.WorkforceTimeRecords.AsNoTracking().Where(x =>
+            x.OrganizationId == organizationId && x.Source == ExternalWorkforceSource.VrMais &&
+            identityIds.Contains(x.ExternalIdentityId) && x.WorkDate >= from && x.WorkDate <= to && !x.IsRemoved)
+            .ToArrayAsync(ct);
+        var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(ct);
+        foreach (var item in items)
+        {
+            if (!people.TryGetValue(item.WorkforcePersonId, out var person) ||
+                !identityIds.Contains(person.VrMaisIdentityId!.Value)) continue;
+            var dayRecords = records.Where(x => x.ExternalIdentityId == person.VrMaisIdentityId && x.WorkDate == item.Date)
+                .ToArray();
+            var parsedPunches = dayRecords.Select(x => PunchJustificationRules.ParseVrPunches(x.DetailsJson)).ToArray();
+            if (parsedPunches.Any(x => x is null)) continue;
+            var punchTimes = parsedPunches.SelectMany(x => x!).ToArray();
+            item.State = PunchJustificationRules.MatchesVr(item, punchTimes)
+                ? PunchJustificationState.Ajustada : PunchJustificationState.NaoAjustada;
+            item.ResolvedAt = now;
+            db.AuditEvents.Add(new AuditEvent
+            {
+                OrganizationId = organizationId, TargetUserId = item.UserId,
+                Action = "time_control.punch_justification_state_changed",
+                DetailsJson = System.Text.Json.JsonSerializer.Serialize(new { item.Id, state = item.State.ToString() }),
+                CreatedAt = now
+            });
+            await PunchJustificationNoticePublisher.PublishAsync(db, item, person, settings, now, ct);
+        }
     }
 
     private Task<bool> HasRunningBatchAsync(Guid organizationId, CancellationToken cancellationToken)

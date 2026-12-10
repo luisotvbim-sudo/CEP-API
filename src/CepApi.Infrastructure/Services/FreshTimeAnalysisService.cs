@@ -52,17 +52,20 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
 
     public TimeAnalysisResponse Analyze(WorkforcePerson person, AnalysisWindow window, int toleranceMinutes, Guid settingsVersion,
         Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots, List<TimeAnalysisSourceResponse> sourceStates,
-        TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null)
-        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, snapshots, sourceStates, false, rules, holidays);
+        TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null,
+        IReadOnlyList<PunchJustification>? justifications = null)
+        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, snapshots, sourceStates, false, rules, holidays, justifications);
 
     internal TimeAnalysisResponse ProjectAvailableSource(WorkforcePerson person, AnalysisWindow window, int toleranceMinutes, Guid settingsVersion,
         ExternalWorkforceSource source, ExternalWorkforceTimeSnapshot snapshot, List<TimeAnalysisSourceResponse> sourceStates,
-        TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null)
-        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, new() { [source] = snapshot }, sourceStates, true, rules, holidays);
+        TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null,
+        IReadOnlyList<PunchJustification>? justifications = null)
+        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, new() { [source] = snapshot }, sourceStates, true, rules, holidays, justifications);
 
     private TimeAnalysisResponse AnalyzeCore(WorkforcePerson person, AnalysisWindow window, int toleranceMinutes, Guid settingsVersion,
         Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots, List<TimeAnalysisSourceResponse> sourceStates,
-        bool preserveAvailableSourceValues = false, TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null)
+        bool preserveAvailableSourceValues = false, TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null,
+        IReadOnlyList<PunchJustification>? justifications = null)
     {
         var employmentType = EmploymentTypeResolver.Resolve(person);
         var records = new List<WorkforceTimeRecord>();
@@ -93,7 +96,10 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
         var complete = required.All(source => snapshots.TryGetValue(source, out var snapshot) && snapshot.Complete &&
             snapshot.From <= window.From && snapshot.To >= window.To) && person.MondayIdentity.IsActive &&
             (employmentType == EmploymentType.Pj || person.VrMaisIdentity is { IsActive: true });
-        var analysis = TimeAnalysisEngine.Analyze(window.From, window.To, window.Cutoff, toleranceMinutes, records,
+        var effective = employmentType == EmploymentType.Clt && person.VrMaisIdentityId is { } vrId
+            ? PunchJustificationRules.Apply(records, justifications ?? [], person.OrganizationId, vrId, window.Cutoff)
+            : records;
+        var analysis = TimeAnalysisEngine.Analyze(window.From, window.To, window.Cutoff, toleranceMinutes, effective,
             complete || preserveAvailableSourceValues, employmentType, holidays, rules);
         return new TimeAnalysisResponse(analysis.From, analysis.To, analysis.Cutoff, analysis.ToleranceMinutes, analysis.Days,
             analysis.VrSeconds, analysis.MondaySeconds, analysis.DeltaSeconds, analysis.AbsoluteDivergenceSeconds, analysis.HasIssues, settingsVersion, sourceStates)

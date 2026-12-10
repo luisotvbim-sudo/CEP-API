@@ -8,6 +8,7 @@ Entrada para retomada em qualquer computador. A base funcional da API publicada 
 2. [Especificação funcional](conciliacao-horas/especificacao-funcional.md): RN/RF/CA/D, implementação e requisitos planejados.
 3. [Decisões e pendências](DECISOES-PENDENCIAS.md): definições consolidadas e lacunas.
 4. [OpenAPI](openapi-current.json): rotas/DTOs efetivos desta branch.
+5. [Meu dia e justificativa de ponto](punch-justifications.md): contrato e decisões T15.
 5. [Publicação da API em 06/10/2026](RELEASE-API-2026-10-06.md): SHA, imagem, validação e limites.
 
 ## Contratos especializados

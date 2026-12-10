@@ -18,12 +18,18 @@ public sealed class TimeNotificationsController(AppDbContext db, IClock clock) :
         var query = Own().Where(x => (!unreadOnly || x.ReadAt == null) && (!pendingOnly || x.DeliveredAt == null && x.ReadAt == null));
         var total = await query.LongCountAsync(cancellationToken);
         var rows = await query.Include(x => x.Report).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Page(page, pageSize).ToListAsync(cancellationToken);
+        var dispatchIds = rows.Select(x => x.Report.DispatchId).ToArray();
+        var justificationDispatches = await db.Set<TimeNotificationDispatch>().AsNoTracking()
+            .Where(x => dispatchIds.Contains(x.Id) && x.Kind == NotificationScheduleKind.PunchJustification)
+            .Select(x => x.Id).ToArrayAsync(cancellationToken);
         return Ok(new PagedResponse<TimeNotificationResponse>(rows.Select(x =>
         {
             var analysis = TimeAnalysisJson.Read(x.Report.AnalysisJson);
             return new TimeNotificationResponse(x.Id, x.Message, x.CreatedAt, x.ReadAt, x.DeliveredAt, analysis)
             {
-                AffectedDates = analysis.Days is null ? [] : analysis.EmploymentType == EmploymentType.Pj
+                Type = justificationDispatches.Contains(x.Report.DispatchId) ? "punch_justification" : "hours",
+                AffectedDates = justificationDispatches.Contains(x.Report.DispatchId) ? [analysis.From] :
+                    analysis.Days is null ? [] : analysis.EmploymentType == EmploymentType.Pj
                     ? analysis.Days.Select(d => d.Day).ToArray()
                     : analysis.Days.Where(d => d.Issues?.Count > 0 || d.Status == "sem_ponto")
                         .Select(d => d.Day).DefaultIfEmpty()

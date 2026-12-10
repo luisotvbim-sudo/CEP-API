@@ -27,7 +27,7 @@ public sealed class TimeNotificationScheduler(AppDbContext db, IClock clock)
             dueSlots.Add(($"report:{today:yyyy-MM-dd}", null, midnight));
         foreach (var schedule in schedules)
         {
-            if (schedule.Kind == NotificationScheduleKind.Lunch ||
+            if (schedule.Kind is NotificationScheduleKind.Lunch or NotificationScheduleKind.PunchJustification ||
                 schedule.Kind == NotificationScheduleKind.PjPreviousWeek && today.DayOfWeek != DayOfWeek.Monday ||
                 schedule.Kind == NotificationScheduleKind.PjWeekProgress && today.DayOfWeek != DayOfWeek.Friday) continue;
             var due = midnight.Add(schedule.LocalTime.ToTimeSpan());

@@ -67,13 +67,16 @@ public sealed class LimitsPanelService(AppDbContext db)
         var people = (await ActivePeople(organizationId).ToListAsync(cancellationToken))
             .Where(x => EmploymentTypeResolver.Resolve(x) == type).ToArray();
         var records = await Records(organizationId, people, from, to, cancellationToken);
+        var justifications = await Justifications(people, from, to, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
         var rows = people.Select(person =>
         {
-            var personRecords = byIdentity[person.MondayIdentityId].Concat(
-                person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []);
+            var personRecords = EffectiveRecords(person,
+                byIdentity[person.MondayIdentityId].Concat(
+                    person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []),
+                justifications.Where(x => x.WorkforcePersonId == person.Id), now);
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
                 personRecords, type, holidays, settings.Rules(), useStoredToday: true);
             var total = TimeAnalysisEngine.Aggregate(from, to, now, settings.Rules(), days);
@@ -83,12 +86,14 @@ public sealed class LimitsPanelService(AppDbContext db)
                 total.SaldoPercentual, total.DivergenciaPercentual, total.AcimaSaldo,
                 total.AcimaDivergencia, total.DiasForaDoLimite, total.DiasContados,
                 total.Folgas, total.SemPonto, total.DiasMortos, days.Count(x => x.Partial),
-                type == EmploymentType.Pj ? total.SemanasForaDoLimite : 0);
+                type == EmploymentType.Pj ? total.SemanasForaDoLimite : 0,
+                justifications.Count(x => x.WorkforcePersonId == person.Id && x.State == PunchJustificationState.NaoAjustada));
         }).ToArray();
         var sorted = Sort(rows, sort, descending);
         return new(from, to, type, settings.LimiteIndice, rows.Length,
             rows.Count(x => x.AcimaSaldo), rows.Count(x => x.AcimaDivergencia),
-            records.Count == 0 ? null : records.Max(x => x.LastSyncedAt), sorted);
+            records.Count == 0 ? null : records.Max(x => x.LastSyncedAt), sorted,
+            rows.Sum(x => x.NaoAjustadas));
     }
 
     public async Task<LimitsPanelDaysResponse?> ReadDaysAsync(Guid organizationId, Guid personId,
@@ -100,10 +105,12 @@ public sealed class LimitsPanelService(AppDbContext db)
         var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
         var holidays = await Holidays(from, to, cancellationToken);
         var records = await Records(organizationId, [person], from, to, cancellationToken);
+        var justifications = await Justifications([person], from, to, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var type = EmploymentTypeResolver.Resolve(person);
+        var effective = EffectiveRecords(person, records, justifications, now);
         var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
-            records, type, holidays, settings.Rules(), useStoredToday: true);
+            effective, type, holidays, settings.Rules(), useStoredToday: true);
         var byDay = records.ToLookup(x => x.WorkDate);
         return new(person.Id, person.DisplayName, type, from, to,
             records.Count == 0 ? null : records.Max(x => x.LastSyncedAt), days.Select(day =>
@@ -112,12 +119,62 @@ public sealed class LimitsPanelService(AppDbContext db)
                 var tasks = dayRecords.Where(x => x.Source == ExternalWorkforceSource.Monday)
                     .OrderBy(x => x.StartedAt).Select(x => new LimitsPanelMondayTask(x.Title,
                         x.DurationSeconds, x.StartedAt, x.EndedAt, x.State == "running")).ToArray();
-                var vr = type == EmploymentType.Clt ? dayRecords.FirstOrDefault(x => x.Source == ExternalWorkforceSource.VrMais) : null;
                 return new LimitsPanelDayResponse(day.Day, day.Status, day.Partial, day.Counted,
                     day.MondaySeconds, day.VrSeconds, type == EmploymentType.Pj ? day.BaseSeconds : null,
                     day.DeltaSeconds, day.Issues, tasks,
-                    vr is null ? null : new LimitsPanelVrPunches(Punches(vr.DetailsJson), vr.DurationSeconds));
+                    type != EmploymentType.Clt ? null : new LimitsPanelVrPunches(
+                        Punches(effective.FirstOrDefault(x => x.WorkDate == day.Day && x.Source == ExternalWorkforceSource.VrMais)?.DetailsJson),
+                        day.VrSeconds,
+                        Punches(effective.FirstOrDefault(x => x.WorkDate == day.Day && x.Source == ExternalWorkforceSource.VrMais)?.DetailsJson)?
+                            .Select(time => new LimitsPanelPunch(time, justifications.Any(x => x.Date == day.Day &&
+                                x.Time == time && PunchJustificationRules.Counts(x, now)))).ToArray()),
+                    settings.ToleranceMinutes * 60);
             }).ToArray());
+    }
+
+    public async Task<PersonalTimeDaysResponse?> ReadPersonalDaysAsync(Guid organizationId, Guid userId,
+        DateOnly from, DateOnly to, DateTimeOffset now, CancellationToken ct)
+    {
+        var person = await ActivePeople(organizationId).SingleOrDefaultAsync(x => x.UserId == userId, ct);
+        if (person is null) return null;
+        var weekFrom = TimeAnalysisEngine.ResolvePeriod(AnalysisPeriod.Weekly, now).From;
+        var detail = await ReadDaysAsync(organizationId, person.Id, from, to, now, ct);
+        if (detail is null) return null;
+        var weekTo = TimeAnalysisEngine.LocalDate(now);
+        var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(ct);
+        var records = await Records(organizationId, [person], weekFrom, weekTo, ct);
+        var justifications = await Justifications([person], weekFrom, weekTo, ct);
+        var holidays = await Holidays(weekFrom, weekTo, ct);
+        var effective = EffectiveRecords(person, records, justifications, now);
+        var days = TimeAnalysisEngine.SummarizeImportedDays(weekFrom, weekTo, now,
+            settings.ToleranceMinutes, effective, EmploymentTypeResolver.Resolve(person), holidays,
+            settings.Rules(), useStoredToday: true);
+        var week = TimeAnalysisEngine.Aggregate(weekFrom, weekTo, now, settings.Rules(), days);
+        var type = EmploymentTypeResolver.Resolve(person);
+        return new(person.Id, detail.Type, from, to, detail.AtualizadoEm,
+            new PersonalWeekResponse(weekFrom, weekTo, weekTo.DayOfWeek is not
+                (DayOfWeek.Friday or DayOfWeek.Saturday or DayOfWeek.Sunday) ||
+                days.Any(x => x.Partial), week.MondaySeconds,
+                type == EmploymentType.Clt ? week.VrSeconds : null,
+                type == EmploymentType.Pj ? (long)settings.PjWeeklyHours * 3600 : null,
+                type == EmploymentType.Clt ? week.DeltaSeconds : null),
+            detail.Days.Where(x => x.Day >= from && x.Day <= to).ToArray());
+    }
+
+    private static IReadOnlyList<WorkforceTimeRecord> EffectiveRecords(WorkforcePerson person,
+        IEnumerable<WorkforceTimeRecord> records, IEnumerable<PunchJustification> justifications, DateTimeOffset now)
+    {
+        var input = records.ToArray();
+        return EmploymentTypeResolver.Resolve(person) == EmploymentType.Clt && person.VrMaisIdentityId is { } id
+            ? PunchJustificationRules.Apply(input, justifications, person.OrganizationId, id, now) : input;
+    }
+
+    private async Task<List<PunchJustification>> Justifications(WorkforcePerson[] people,
+        DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var ids = people.Select(x => x.Id).ToArray();
+        return await db.PunchJustifications.AsNoTracking().Where(x => ids.Contains(x.WorkforcePersonId) &&
+            x.Date >= from && x.Date <= to).ToListAsync(ct);
     }
 
     private Task<List<TimeHoliday>> Holidays(DateOnly from, DateOnly to, CancellationToken ct) =>

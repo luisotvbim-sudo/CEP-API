@@ -172,15 +172,22 @@ def vr(body, path):
     start = datetime.fromisoformat(report["start_date"]).date()
     end = datetime.fromisoformat(report["end_date"]).date()
     today = datetime.now(TZ).date()
+    prior_days = [value for value in weekdays() if value < today]
+    recent_day = prior_days[-1] if prior_days else None
     rows = []
     for day in weekdays():
         if not start <= day <= end:
             continue
         values = fields(employee, day, scenario["seed"])
         minutes = values.get("vr_minutes")
+        if day == recent_day and employee.get("missing_recent_punch"):
+            minutes = minutes or 480
         if minutes is None:
             continue
         punches = punch_times(employee, day, scenario["seed"], minutes)
+        if (day == recent_day and employee.get("missing_recent_punch") and
+                employee["vr_id"] not in scenario.get("adjusted_recent_punches", [])):
+            punches.pop(employee.get("missing_punch_index", 0))
         if path.endswith("/work_days"):
             # Today is deliberately absent: the API must use its time_cards fallback.
             if day == today:
