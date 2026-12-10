@@ -10,20 +10,31 @@ using Npgsql;
 namespace CepApi.Api.Controllers;
 
 [Route("api/v1/time-control/holidays")]
-[Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
+[Authorize]
 [EnableRateLimiting("account")]
 public sealed class TimeHolidaysController(AppDbContext db, IAuditService audit) : ApiControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<TimeHolidayResponse>>> List(CancellationToken cancellationToken)
-        => Ok((await db.Set<TimeControlHoliday>().AsNoTracking().OrderBy(x => x.Date).ToListAsync(cancellationToken))
+    public async Task<ActionResult<IReadOnlyList<TimeHolidayResponse>>> List([FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to, CancellationToken cancellationToken)
+    {
+        if (from.HasValue != to.HasValue || from > to ||
+            (from.HasValue && to!.Value.DayNumber - from.Value.DayNumber >= 366))
+            return ApiProblem(400, "Invalid holiday period.", "invalid_holiday_period");
+        var query = db.Set<TimeControlHoliday>().AsNoTracking();
+        if (from is { } start) query = query.Where(x => x.Date >= start);
+        if (to is { } end) query = query.Where(x => x.Date <= end);
+        return Ok((await query.OrderBy(x => x.Date).ToListAsync(cancellationToken))
             .Select(ToResponse).ToArray());
+    }
 
     [HttpPost]
+    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
     public Task<ActionResult<TimeHolidayResponse>> Create(TimeHolidayRequest request, CancellationToken cancellationToken)
         => Save(null, request, cancellationToken);
 
     [HttpPatch("{id:guid}")]
+    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
     public Task<ActionResult<TimeHolidayResponse>> Update(Guid id, TimeHolidayRequest request, CancellationToken cancellationToken)
         => Save(id, request, cancellationToken);
 
@@ -60,6 +71,7 @@ public sealed class TimeHolidaysController(AppDbContext db, IAuditService audit)
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
     public async Task<IActionResult> Delete(Guid id, [FromQuery] Guid version, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

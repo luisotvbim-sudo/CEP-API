@@ -1,5 +1,7 @@
 # CEP Local
 
+O setup T17 usa UTF-8 com BOM para execução em Windows PowerShell 5.1, lê o cenário com `-Encoding UTF8` e envia corpos JSON em bytes UTF-8 com `charset=utf-8`. O simulador responde JSON UTF-8. O convite local usa `https://localhost:${CEP_HTTPS_PORT:-18080}` para ativação, download e portal; a página `/download` precisa existir no Front usado pelo ambiente.
+
 Requer Docker Desktop com Linux containers, OpenSSL, curl.exe e PowerShell 5.1 ou 7. Defina `FRONT_DIR` para a pasta do checkout CEP-FRONT. O build usa o Dockerfile existente do Front. Se o checkout estiver em conflito, o setup exporta seu HEAD versionado para um contexto temporário dentro de `.secrets/`; alterações locais não resolvidas não entram na imagem.
 
 ```powershell

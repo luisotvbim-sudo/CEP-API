@@ -35,8 +35,8 @@ internal static class SecurityEmailTemplate
                 throw new InvalidOperationException("Desktop download links must use an absolute HTTPS URL without credentials.");
 
             const string downloadTitle = "2. Instale o aplicativo para Windows";
-            const string downloadInstructions = "Depois de ativar a conta, baixe o instalador MSI. Peça auxílio à TI para verificar os requisitos do computador e realizar a instalação.";
-            const string downloadAction = "Baixar CEP Horas para Windows — MSI";
+            const string downloadInstructions = "Depois de ativar a conta, baixe e instale o aplicativo para Windows. A instalação não exige senha de administrador.";
+            const string downloadAction = "Baixar CEP Horas para Windows";
             const string loginTitle = "3. Entre no CEP Horas";
             const string loginInstructions = "Abra o aplicativo e entre com seu e-mail e a senha criada na ativação da conta.";
             downloadText = $"{downloadTitle}\n{downloadInstructions}\n{downloadAction}: {desktopDownloadUrl}\n\n{loginTitle}\n{loginInstructions}\n\n";

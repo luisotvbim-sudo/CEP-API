@@ -10,6 +10,67 @@ namespace CepApi.IntegrationTests;
 public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
+    public async Task December_eighth_holiday_is_absent_from_clt_and_pj_detail_and_summary()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var org = admin.OrganizationId!.Value;
+        var people = new List<WorkforcePerson>();
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var type in new[] { EmploymentType.Clt, EmploymentType.Pj })
+            {
+                var person = new WorkforcePerson
+                {
+                    OrganizationId = org, DisplayName = type.ToString(),
+                    Email = Guid.NewGuid().ToString("N") + "@example.test",
+                    CreatedByUserId = admin.Id, EmploymentType = type,
+                    MondayIdentity = new ExternalWorkforceIdentity
+                    {
+                        OrganizationId = org, Source = ExternalWorkforceSource.Monday,
+                        DisplayName = type.ToString(), ExternalId = Guid.NewGuid().ToString("N")
+                    }
+                };
+                db.Add(person);
+                var start = TimeAnalysisEngine.StartOfDay(new DateOnly(2026, 12, 8)).AddHours(8);
+                db.Add(new WorkforceTimeRecord
+                {
+                    OrganizationId = org, ExternalIdentity = person.MondayIdentity,
+                    Source = ExternalWorkforceSource.Monday, ExternalKey = Guid.NewGuid().ToString("N"),
+                    WorkDate = new DateOnly(2026, 12, 8), State = "closed",
+                    StartedAt = start, EndedAt = start.AddHours(8), DurationSeconds = 8 * 3600
+                });
+                people.Add(person);
+            }
+            await db.SaveChangesAsync(ct);
+        }
+        using var client = fixture.Client();
+        var token = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        foreach (var person in people)
+        {
+            var detail = (await client.GetFromJsonAsync<LimitsPanelDaysResponse>(
+                $"/api/v1/organization/time-control/limits-panel/{person.Id}/days?from=2026-12-08&to=2026-12-08",
+                SecurityFixture.Json, ct))!;
+            Assert.Empty(detail.Days);
+            var panel = (await client.GetFromJsonAsync<LimitsPanelResponse>(
+                $"/api/v1/organization/time-control/limits-panel?type={person.EmploymentType.ToString().ToLowerInvariant()}&from=2026-12-08&to=2026-12-08",
+                SecurityFixture.Json, ct))!;
+            var row = Assert.Single(panel.People);
+            Assert.Equal(0, row.DiasContados);
+            Assert.Equal(0, row.DiasForaDoLimite);
+            Assert.Null(row.SaldoPercentual);
+            var history = (await client.GetFromJsonAsync<WorkforceAdminHistoryResponse>(
+                $"/api/v1/organization/time-control/history?from=2026-12-08&to=2026-12-08&workforcePersonId={person.Id}",
+                SecurityFixture.Json, ct))!;
+            var personHistory = Assert.Single(history.People);
+            Assert.Empty(personHistory.Records);
+            Assert.Empty(personHistory.Days);
+        }
+    }
+
+    [Fact]
     public async Task Persisted_pj_uses_weekly_and_daily_limits_and_removed_person_is_excluded()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -107,7 +168,8 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         var second = today.AddDays(-1);
         while (second.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) second = second.AddDays(-1);
         var first = second.AddDays(-1);
-        while (first.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) first = first.AddDays(-1);
+        while (first.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
+            first == new DateOnly(2026, 12, 8)) first = first.AddDays(-1);
         Guid personId;
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {

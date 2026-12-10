@@ -49,6 +49,9 @@ services:
       Email__Port: '1025'
       Email__UseSsl: 'false'
       Email__AllowInsecureTransport: 'true'
+      Email__InvitationActivationUrl: https://localhost:${CEP_HTTPS_PORT:-18080}/?convite=1
+      Email__DesktopDownloadUrl: https://localhost:${CEP_HTTPS_PORT:-18080}/download
+      Email__PasswordRecoveryUrl: https://localhost:${CEP_HTTPS_PORT:-18080}/
       SecurityCodes__HmacKey: ${HMAC_KEY:?Run setup.ps1}
       WorkforceIntegrations__Monday__Enabled: 'true'
       WorkforceIntegrations__Monday__ApiUrl: https://fake-sources:8443/v2

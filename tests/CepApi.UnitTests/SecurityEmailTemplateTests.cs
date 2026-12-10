@@ -79,8 +79,10 @@ public sealed class SecurityEmailTemplateTests
             Assert.Contains("Organização fictícia", content);
             Assert.Contains("6 a 200 caracteres", content);
             Assert.Contains("Ativar minha conta", content);
-            Assert.Contains("Baixar CEP Horas para Windows — MSI", content);
-            Assert.Contains("Peça auxílio à TI", content);
+            Assert.Contains("Baixar CEP Horas para Windows", content);
+            Assert.Contains("A instalação não exige senha de administrador", content);
+            Assert.DoesNotContain("MSI", content);
+            Assert.DoesNotContain("Peça auxílio à TI", content);
             Assert.Contains("entre com seu e-mail e a senha criada", content);
             Assert.Contains("Não compartilhe seu código", content);
         }

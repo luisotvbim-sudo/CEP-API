@@ -6,6 +6,7 @@ import ssl
 import sys
 from datetime import date, datetime, timedelta, time, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -21,13 +22,13 @@ PROJECTS = (
     "Memorial descritivo – Galpão Contagem", "Análise de interferências – Ed. Mangabeiras",
     "Projeto de climatização – Sede Anchieta", "Coordenação de disciplinas – Campus BH",
 )
-with open("/app/holidays-bh.json", encoding="utf-8") as source:
+with Path(__file__).with_name("holidays-bh.json").open(encoding="utf-8") as source:
     HOLIDAYS = {date.fromisoformat(value) for value in json.load(source)}
 
 
 def people():
     # A request sees the latest edited scenario file; no restart is needed.
-    with open("/app/scenarios.json", encoding="utf-8") as source:
+    with Path(__file__).with_name("scenarios.json").open(encoding="utf-8") as source:
         return json.load(source)
 
 

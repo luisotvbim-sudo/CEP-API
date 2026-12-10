@@ -488,31 +488,25 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         db.ChangeTracker.Clear();
         var items = await db.PunchJustifications.Where(x => x.WorkforcePersonId == person.Id)
             .OrderBy(x => x.Time).ToArrayAsync(Ct);
-        Assert.Equal(PunchJustificationState.Ajustada, items[0].State);
-        Assert.Equal(PunchJustificationState.NaoAjustada, items[1].State);
+        Assert.Equal(holiday ? PunchJustificationState.Pendente : PunchJustificationState.Ajustada, items[0].State);
+        Assert.Equal(holiday ? PunchJustificationState.Pendente : PunchJustificationState.NaoAjustada, items[1].State);
         Assert.Equal(holiday ? 0 : 1, await db.Set<TimeNotification>().CountAsync(x => x.UserId == member.Id, Ct));
-        if (holiday)
-        {
-            clock.UtcNow = clock.UtcNow.AddDays(1);
-            var scheduler = new TimeNotificationScheduler(db, clock);
-            var fresh = new FreshTimeAnalysisService(clock, sources);
-            await new TimeNotificationProcessor(db, clock, fresh, scheduler).TickAsync(Ct);
-        }
-        Assert.Equal(1, await db.Set<TimeNotification>().CountAsync(x => x.UserId == member.Id, Ct));
-        Assert.Equal(NotificationScheduleKind.PunchJustification,
-            await db.Set<TimeNotificationDispatch>().Where(x => x.OrganizationId == member.OrganizationId &&
-                    x.DeduplicationKey.StartsWith("punch_justification:"))
-                .Select(x => x.Kind).SingleAsync(Ct));
+        if (!holiday)
+            Assert.Equal(NotificationScheduleKind.PunchJustification,
+                await db.Set<TimeNotificationDispatch>().Where(x => x.OrganizationId == member.OrganizationId &&
+                        x.DeduplicationKey.StartsWith("punch_justification:"))
+                    .Select(x => x.Kind).SingleAsync(Ct));
         await service.SynchronizeAsync(member.OrganizationId.Value, member.Id, true, null, Ct);
-        Assert.Equal(1, await db.Set<TimeNotification>().CountAsync(x => x.UserId == member.Id, Ct));
+        Assert.Equal(holiday ? 0 : 1, await db.Set<TimeNotification>().CountAsync(x => x.UserId == member.Id, Ct));
         using (var client = fixture.Client())
         {
             var token = await fixture.LoginAsync(client, member.Email!);
             client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
             var inbox = await client.GetFromJsonAsync<PagedResponse<TimeNotificationResponse>>(
                 "/api/v1/me/notifications", SecurityFixture.Json, Ct);
-            var notice = Assert.Single(inbox!.Items, x => x.Type == "punch_justification");
-            Assert.Equal([day], notice.AffectedDates);
+            var notices = inbox!.Items.Where(x => x.Type == "punch_justification").ToArray();
+            if (holiday) Assert.Empty(notices);
+            else Assert.Equal([day], Assert.Single(notices).AffectedDates);
         }
         if (holidayRow is not null)
         {

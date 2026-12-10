@@ -38,7 +38,9 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
         if (today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
             await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == today && x.CountsAsHoliday, cancellationToken))
             return;
-        var items = await db.PunchJustifications.Where(x => x.State == PunchJustificationState.NaoAjustada && !x.NoticeCreated)
+        var items = await db.PunchJustifications.Where(x => x.State == PunchJustificationState.NaoAjustada && !x.NoticeCreated &&
+                x.Date.DayOfWeek != DayOfWeek.Saturday && x.Date.DayOfWeek != DayOfWeek.Sunday &&
+                !db.Set<TimeControlHoliday>().Any(h => h.Date == x.Date && h.CountsAsHoliday))
             .OrderBy(x => x.ResolvedAt).Take(20).ToListAsync(cancellationToken);
         if (items.Count == 0) return;
         var personIds = items.Select(x => x.WorkforcePersonId).Distinct().ToArray();

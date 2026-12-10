@@ -537,6 +537,8 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.WorkforcePeople.Where(x => x.Id == firstPerson.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.DisplayName, "André Luiz"), Ct);
             void Add(WorkforcePerson p)
             {
                 var start = TimeAnalysisEngine.StartOfDay(day).AddHours(8);
@@ -584,9 +586,25 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var response = (await sent.Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(currentPreview.RecipientCount, response.RecipientCount);
+        Assert.Equal(NotificationDispatchStatus.Completed, response.Status);
         var retry = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request,
             SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(response.DispatchId, retry.DispatchId);
+        Assert.Equal(response.RecipientCount, retry.RecipientCount);
+        Assert.Equal(NotificationDispatchStatus.Completed, retry.Status);
+        var history = (await client.GetFromJsonAsync<PagedResponse<TimeDispatchResponse>>(
+            DispatchRoute, SecurityFixture.Json, Ct))!;
+        var dispatch = Assert.Single(history.Items, x => x.Id == response.DispatchId);
+        Assert.Equal(1, dispatch.RecipientCount);
+        Assert.Equal(NotificationDispatchStatus.Completed, dispatch.Status);
+        var recipient = Assert.Single(dispatch.Recipients);
+        Assert.Equal("André Luiz", recipient.Name);
+        Assert.Equal((day, day), (recipient.From, recipient.To));
+        Assert.Equal(new[] { day }, recipient.Days);
+        Assert.Equal(Assert.Single(currentPreview.Recipients).Message, recipient.Message);
+        Assert.NotEqual(default, recipient.CreatedAt);
+        Assert.Null(recipient.ReadAt);
+        Assert.Null(recipient.DeliveredAt);
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -596,6 +614,20 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
             Assert.True(await db.Set<TimeNotification>().AnyAsync(x => x.UserId == first.Id, Ct));
             Assert.False(await db.Set<TimeNotification>().AnyAsync(x => x.UserId == second.Id, Ct));
         }
+        using var recipientClient = await Client(first);
+        var inbox = (await recipientClient.GetFromJsonAsync<PagedResponse<TimeNotificationResponse>>(
+            "/api/v1/me/notifications", SecurityFixture.Json, Ct))!;
+        var notice = Assert.Single(inbox.Items);
+        Assert.Equal(HttpStatusCode.NoContent, (await recipientClient.PostAsJsonAsync(
+            "/api/v1/me/notifications/received", new ReceiveTimeNotificationsRequest([notice.Id]),
+            SecurityFixture.Json, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await recipientClient.PostAsync(
+            $"/api/v1/me/notifications/{notice.Id}/read", null, Ct)).StatusCode);
+        history = (await client.GetFromJsonAsync<PagedResponse<TimeDispatchResponse>>(
+            DispatchRoute, SecurityFixture.Json, Ct))!;
+        recipient = Assert.Single(Assert.Single(history.Items, x => x.Id == response.DispatchId).Recipients);
+        Assert.NotNull(recipient.DeliveredAt);
+        Assert.NotNull(recipient.ReadAt);
     }
 
     private static TimeNotificationProcessor CreateProcessor(AppDbContext db, IClock clock, IEnumerable<IExternalWorkforceTimeSource> sources)

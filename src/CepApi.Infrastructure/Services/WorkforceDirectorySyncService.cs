@@ -375,7 +375,9 @@ internal sealed class WorkforceDirectorySyncService(
         var now = clock.UtcNow;
         var items = await db.PunchJustifications.Where(x => x.OrganizationId == organizationId &&
             x.State == PunchJustificationState.Pendente && x.ExpiresAt <= now &&
-            x.Date >= from && x.Date <= to).ToListAsync(ct);
+            x.Date >= from && x.Date <= to &&
+            x.Date.DayOfWeek != DayOfWeek.Saturday && x.Date.DayOfWeek != DayOfWeek.Sunday &&
+            !db.Set<TimeControlHoliday>().Any(h => h.Date == x.Date && h.CountsAsHoliday)).ToListAsync(ct);
         if (items.Count == 0) return;
         var personIds = items.Select(x => x.WorkforcePersonId).Distinct().ToArray();
         var people = await db.WorkforcePeople.AsNoTracking().Include(x => x.VrMaisIdentity)

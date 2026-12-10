@@ -16,7 +16,7 @@ Exemplo fictício de criação: `{"date":"2026-12-09","time":"08:05"}`. O estado
 
 ## Decisões e limites
 
-- A justificativa é uma batida, sem texto e sem aprovação. Somente CLT ativo pode criar, para dia útil na janela inclusiva de hoje e seis dias anteriores, máximo quatro por dia e sem horário repetido.
+- A justificativa é uma batida, sem texto e sem aprovação. Somente CLT ativo pode criar, para dia útil contável na janela inclusiva de hoje e seis dias anteriores, máximo quatro por dia e sem horário repetido. Fins de semana e feriados com `contaComoFeriado` ficam fora de `GET /me/time-control/days` e das listas de justificativas; a API rejeita novas justificativas nessas datas. Registros preexistentes permanecem para auditoria.
 - Cada pendente conta até `createdAt + 48h` (limite exclusivo). O horário entra em ordem com as batidas reais no cálculo; um conjunto ímpar ou inválido permanece desconhecido, sem inferir entrada/saída. A soma justificada é provisória e não edita o VR.
 - Após a janela, uma sincronização VR completa que cubra o dia compara as batidas brutas. Diferença de até 30 minutos inclusive gera `ajustada`; caso contrário gera `naoAjustada` e um único aviso na caixa pessoal. A justificativa deixa de contar imediatamente após as 48h, mesmo antes dessa conferência. Falha ou cobertura incompleta do VR adia o estado final.
 - O aviso de não ajustada é publicado pelo mecanismo persistente de notificações da T6, com tipo `punch_justification` e chave única por justificativa. Não é publicado em fim de semana ou feriado que conta; nesses casos o processador o publica no próximo dia útil. Um relatório de contexto acompanha a mensagem; leitura e recebimento continuam separados.

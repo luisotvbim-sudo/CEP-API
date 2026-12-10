@@ -47,6 +47,12 @@ public sealed class PunchJustificationEndpointTests(SecurityFixture fixture) : I
         }
         var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
         while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            while (await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == day && x.CountsAsHoliday, ct))
+                day = day.AddDays(-1);
+        }
         var basePath = "/api/v1/me/time-control/punch-justifications";
         using var client = fixture.Client();
         async Task Login(string email)
@@ -100,7 +106,25 @@ public sealed class PunchJustificationEndpointTests(SecurityFixture fixture) : I
         var adminPath = $"/api/v1/organization/time-control/punch-justifications?personId={personId}&from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}";
         Assert.Equal(4, (await client.GetFromJsonAsync<PunchJustificationResponse[]>(adminPath,
             SecurityFixture.Json, ct))!.Length);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Add(new TimeControlHoliday
+            {
+                Date = day, Name = "Feriado de teste", Type = "municipal", CountsAsHoliday = true
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        Assert.Empty((await client.GetFromJsonAsync<PunchJustificationResponse[]>(adminPath,
+            SecurityFixture.Json, ct))!);
         await Login(member.Email!);
+        Assert.Empty((await client.GetFromJsonAsync<PunchJustificationResponse[]>(basePath,
+            SecurityFixture.Json, ct))!);
+        Assert.Empty((await client.GetFromJsonAsync<PersonalTimeDaysResponse>(
+            $"/api/v1/me/time-control/days?from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}",
+            SecurityFixture.Json, ct))!.Days);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(basePath,
+            new CreatePunchJustificationRequest(day, "12:00"), ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(adminPath, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(basePath + "/" + item.Id, ct)).StatusCode);
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())

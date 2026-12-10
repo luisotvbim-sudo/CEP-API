@@ -31,16 +31,31 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
-    public void Holiday_excludes_Clt_but_Pj_keeps_eight_hour_base()
+    public void Holiday_excludes_Clt_and_Pj_from_days_and_totals()
     {
         var holiday = new TimeHoliday(new(2026, 9, 22), "Feriado", "municipal", true);
         var clt = Analyze(holiday.Date, holiday.Date, EmploymentType.Clt, [], [holiday]);
         var pj = Analyze(holiday.Date, holiday.Date, EmploymentType.Pj, [], [holiday]);
         Assert.Empty(clt.Days);
-        Assert.Equal(28800, pj.BaseSeconds);
-        Assert.Equal("dia_morto", Assert.Single(pj.Days).Status);
-        Assert.Equal(0, pj.MondaySeconds);
-        Assert.Equal(1, pj.DiasMortos);
+        Assert.Empty(pj.Days);
+        Assert.Equal(0, pj.BaseSeconds);
+        Assert.Null(pj.MondaySeconds);
+        Assert.Equal(0, pj.DiasMortos);
+    }
+
+    [Fact]
+    public void Bh_holiday_and_weekend_never_appear_in_imported_detail()
+    {
+        var holiday = new TimeHoliday(new(2026, 12, 8), "Imaculada Conceição", "municipal", true);
+        var now = DateTimeOffset.Parse("2026-12-10T12:00:00-03:00");
+        foreach (var type in new[] { EmploymentType.Clt, EmploymentType.Pj })
+        {
+            var days = TimeAnalysisEngine.SummarizeImportedDays(new(2026, 12, 5), new(2026, 12, 9),
+                now, 30, [], type, [holiday]);
+            Assert.Equal(new[] { new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 9) },
+                days.Select(x => x.Day));
+            Assert.DoesNotContain(days, x => x.Day == holiday.Date);
+        }
     }
 
     [Fact]

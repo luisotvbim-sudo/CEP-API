@@ -30,7 +30,9 @@ public sealed class AdminPunchJustificationsController(AppDbContext db, IClock c
                 x.OrganizationId == ScopedOrganizationId && x.IsActive, ct))
             return ApiProblem(404, "Pessoa não encontrada.", "person_not_found");
         var query = db.PunchJustifications.AsNoTracking().Where(x => x.OrganizationId == ScopedOrganizationId &&
-            x.WorkforcePersonId == personId && x.Date >= from && x.Date <= to);
+            x.WorkforcePersonId == personId && x.Date >= from && x.Date <= to &&
+            x.Date.DayOfWeek != DayOfWeek.Saturday && x.Date.DayOfWeek != DayOfWeek.Sunday &&
+            !db.Set<TimeControlHoliday>().Any(h => h.Date == x.Date && h.CountsAsHoliday));
         if (state is { } filter)
         {
             var value = filter switch

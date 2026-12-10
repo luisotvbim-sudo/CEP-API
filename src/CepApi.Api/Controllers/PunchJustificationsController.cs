@@ -21,7 +21,9 @@ public sealed class PunchJustificationsController(AppDbContext db, IClock clock,
     {
         var person = await OwnPerson(ct);
         if (person is null) return ApiProblem(403, "Colaborador ativo não encontrado.", "workforce_person_inactive");
-        var items = await db.PunchJustifications.AsNoTracking().Where(x => x.WorkforcePersonId == person.Id)
+        var items = await db.PunchJustifications.AsNoTracking().Where(x => x.WorkforcePersonId == person.Id &&
+                x.Date.DayOfWeek != DayOfWeek.Saturday && x.Date.DayOfWeek != DayOfWeek.Sunday &&
+                !db.Set<TimeControlHoliday>().Any(h => h.Date == x.Date && h.CountsAsHoliday))
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.Time).ToArrayAsync(ct);
         return Ok(items.Select(ToResponse).ToArray());
     }
@@ -44,6 +46,9 @@ public sealed class PunchJustificationsController(AppDbContext db, IClock clock,
                 DateTimeStyles.None, out var time))
             return ApiProblem(400, "Horário deve usar HH:mm.", "invalid_justification_time");
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (await db.Set<TimeControlHoliday>().AsNoTracking().AnyAsync(x =>
+                x.Date == request.Date && x.CountsAsHoliday, ct))
+            return ApiProblem(400, "Data deve ser dia útil dos últimos 7 dias.", "invalid_justification_date");
         var existing = await db.PunchJustifications.Where(x => x.WorkforcePersonId == person.Id && x.Date == request.Date)
             .ToArrayAsync(ct);
         if (existing.Any(x => x.Time == time))
