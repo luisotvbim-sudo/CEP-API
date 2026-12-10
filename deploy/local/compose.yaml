@@ -1,0 +1,131 @@
+name: cep-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cep_api
+      POSTGRES_USER: cep_api
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./.secrets/postgres_password:/run/secrets/postgres_password:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U cep_api -d cep_api']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [local]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - '127.0.0.1:18025:8025'
+    networks: [local, edge]
+
+  fake-sources:
+    build:
+      context: ../../tools/fake-sources
+    volumes:
+      - ../../tools/fake-sources/scenarios.json:/app/scenarios.json:ro
+      - ./.secrets/local.crt:/run/certs/local.crt:ro
+      - ./.secrets/local.key:/run/certs/local.key:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request,ssl; urllib.request.urlopen('https://127.0.0.1:8443/healthz',context=ssl._create_unverified_context()).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [local]
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.api
+    command: [migrate]
+    environment: &api_environment
+      ASPNETCORE_ENVIRONMENT: Staging
+      ConnectionStrings__Postgres: Host=postgres;Database=cep_api;Username=cep_api;Password=${POSTGRES_PASSWORD:?Run setup.ps1}
+      Email__Host: mailpit
+      Email__Port: '1025'
+      Email__UseSsl: 'false'
+      Email__AllowInsecureTransport: 'true'
+      SecurityCodes__HmacKey: ${HMAC_KEY:?Run setup.ps1}
+      WorkforceIntegrations__Monday__Enabled: 'true'
+      WorkforceIntegrations__Monday__ApiUrl: https://fake-sources:8443/v2
+      WorkforceIntegrations__Monday__BoardId: '9920862624'
+      WorkforceIntegrations__Monday__Token: local-monday-token
+      WorkforceIntegrations__VrMais__Enabled: 'true'
+      WorkforceIntegrations__VrMais__ApiUrl: https://fake-sources:8443/external_api/v1
+      WorkforceIntegrations__VrMais__Token: local-vr-token
+      SSL_CERT_FILE: /run/certs/local.crt
+      DataProtection__KeysPath: /var/lib/cep-api/keys
+      ReverseProxy__KnownProxies__0: 172.29.44.2
+    volumes: &api_volumes
+      - ./.secrets/local.crt:/run/certs/local.crt:ro
+      - protection_keys:/var/lib/cep-api/keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [local]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.api
+    environment: *api_environment
+    volumes: *api_volumes
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      fake-sources:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q --spider http://localhost:8080/health/ready || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [local]
+
+  web:
+    build:
+      context: ${FRONT_DIR:?Set FRONT_DIR to CEP-FRONT}
+      dockerfile: Dockerfile
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q --spider http://127.0.0.1:8080/healthz || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [local]
+
+  proxy:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    ports:
+      - '127.0.0.1:18080:8443'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.secrets/local.crt:/run/certs/local.crt:ro
+      - ./.secrets/local.key:/run/certs/local.key:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks:
+      local:
+        ipv4_address: 172.29.44.2
+      edge: {}
+
+networks:
+  edge: {}
+  local:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.44.0/24
+          ip_range: 172.29.44.128/25
+
+volumes:
+  postgres_data:
+  protection_keys:
