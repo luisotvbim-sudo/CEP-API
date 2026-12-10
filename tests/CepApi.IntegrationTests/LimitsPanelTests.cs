@@ -83,6 +83,19 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow).AddDays(-1);
         while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
             day == new DateOnly(2026, 12, 8)) day = day.AddDays(-1);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var person = await db.WorkforcePeople.FindAsync([personId], ct);
+            db.WorkforceTimeRecords.Add(new WorkforceTimeRecord
+            {
+                OrganizationId = admin.OrganizationId!.Value, ExternalIdentityId = person!.VrMaisIdentityId!.Value,
+                Source = ExternalWorkforceSource.VrMais, ExternalKey = $"vr:{day:yyyy-MM-dd}",
+                WorkDate = day, State = "missing", DurationSeconds = null,
+                DetailsJson = "{\"timeCards\":[]}"
+            });
+            await db.SaveChangesAsync(ct);
+        }
         var range = $"from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}";
         using var adminClient = fixture.Client();
         var adminToken = await fixture.LoginAsync(adminClient, admin.Email!);

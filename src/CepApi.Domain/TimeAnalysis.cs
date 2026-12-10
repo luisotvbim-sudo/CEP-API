@@ -93,19 +93,35 @@ public static class TimeAnalysisEngine
         var vrRows = records.Where(x => x.Source == ExternalWorkforceSource.VrMais).ToArray();
         var monday = mondayRows.Length == 0 ? 0 : mondayRows.Any(x => x.DurationSeconds is null or < 0 ||
             x.EndedAt is null || x.State == "running") ? null : result.MondaySeconds;
+        var missingWithoutPunches = vrRows.Length == 1 && IsMissingWithoutPunches(vrRows[0]);
+        var hasVr = vrRows.Length > 0 && !missingWithoutPunches;
+        var covered = vrCovered?.Invoke(result.Day) == true;
         // Today's punches are a stored snapshot: never infer work after their last import.
-        var vr = employmentType == EmploymentType.Pj ? null : vrRows.Length == 0
-            ? vrCovered?.Invoke(result.Day) == true ? 0 : (long?)null : result.Partial
+        var vr = employmentType == EmploymentType.Pj ? null : !hasVr
+            ? covered ? 0 : (long?)null : result.Partial
             ? useStoredToday && vrRows.Length == 1 && vrRows[0].DurationSeconds is >= 0
                 ? vrRows[0].DurationSeconds : null
             : result.VrSeconds;
-        if (vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
+        if (hasVr && vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
         var issues = result.Issues.Where(x => x is not ("above_tolerance" or "incomplete")).ToHashSet();
-        if (employmentType == EmploymentType.Clt && vrRows.Length == 0 && vrCovered?.Invoke(result.Day) != true)
+        if (employmentType == EmploymentType.Clt && !hasVr && !covered)
             issues.Add("incomplete");
-        if (monday is null || employmentType == EmploymentType.Clt && vrRows.Any() && vr is null) issues.Add("incomplete");
+        if (monday is null || employmentType == EmploymentType.Clt && hasVr && vr is null) issues.Add("incomplete");
         return Classify(result.Day, vr, monday, result.Partial, issues, employmentType, rules,
-            mondayRows.Length > 0, vrRows.Any());
+            mondayRows.Length > 0, hasVr);
+    }
+
+    private static bool IsMissingWithoutPunches(WorkforceTimeRecord row)
+    {
+        if (row.State != "missing" || row.DurationSeconds is not null || row.DetailsJson is null) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(row.DetailsJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("timeCards", out var cards) &&
+                cards.ValueKind == JsonValueKind.Array && cards.GetArrayLength() == 0;
+        }
+        catch (JsonException) { return false; }
     }
 
     public static TimeZoneInfo SaoPaulo { get; } = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
