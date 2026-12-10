@@ -396,8 +396,25 @@ public sealed class MondayDirectorySource(
                 operation, page, (int)response.StatusCode,
                 invalidErrors ? "invalid_errors" : hasErrors ? "graphql_errors" : "missing_data",
                 SafeCodes(errors), hasErrors ? errors.GetArrayLength() : 0, RetryAfterSeconds(response, errors));
+            var safeCode = SafeCodes(errors).Split(',')[0];
+            var readable = safeCode switch
+            {
+                "API_TEMPORARILY_BLOCKED" => "Monday está temporariamente indisponível.",
+                "IP_RATE_LIMIT_EXCEEDED" or "DAILY_LIMIT_EXCEEDED" or "COMPLEXITY_BUDGET_EXHAUSTED" =>
+                    "Monday atingiu o limite de consultas; tente novamente mais tarde.",
+                "UserUnauthorizedException" or "USER_ACCESS_DENIED" or "missingRequiredPermissions" =>
+                    "Monday recusou o acesso; verifique as permissões da integração.",
+                "InvalidBoardIdException" or "ResourceNotFoundException" =>
+                    "O quadro configurado no Monday não está disponível.",
+                "InvalidColumnIdException" => "Uma coluna configurada no Monday não está disponível.",
+                _ => "Monday não concluiu a consulta GraphQL. Verifique a integração."
+            };
             document.Dispose();
-            throw new ExternalDirectoryException("monday_query_failed", "Monday did not complete the time data query.");
+            // Persist only an allowlisted extensions.code and a fixed, redacted description.
+            throw new ExternalDirectoryException("monday_query_failed", readable)
+            {
+                SourceErrorCode = safeCode
+            };
         }
         return document;
     }

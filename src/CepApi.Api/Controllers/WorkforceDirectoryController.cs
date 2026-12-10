@@ -14,8 +14,7 @@ namespace CepApi.Api.Controllers;
 public sealed class WorkforceDirectoryController(
     AppDbContext db,
     IWorkforceDirectorySyncService syncService,
-    IAuditService audit,
-    TimeControlAccessService accessService) : ApiControllerBase
+    IAuditService audit) : ApiControllerBase
 {
     [HttpGet("external-identities")]
     [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
@@ -68,26 +67,17 @@ public sealed class WorkforceDirectoryController(
     }
 
     [HttpPost("synchronizations")]
+    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
     public async Task<ActionResult<WorkforceSyncResponse>> Synchronize(
         [FromQuery] bool full = false,
         [FromQuery] Guid? organizationId = null,
         CancellationToken cancellationToken = default)
     {
         var scopedOrganizationId = ScopedOrganizationId;
-        if (full && CurrentRole == UserRole.User)
-            return ApiProblem(StatusCodes.Status403Forbidden,
-                "Full synchronization requires organization administration access.", "full_sync_forbidden");
-        IReadOnlyCollection<Guid>? visibleUserIds = null;
-        if (CurrentRole == UserRole.User)
-        {
-            var access = await accessService.ResolveAsync(
-                scopedOrganizationId, CurrentUserId, CurrentRole, cancellationToken);
-            visibleUserIds = access.VisibleUserIds.Append(CurrentUserId).Distinct().ToArray();
-        }
         try
         {
             var batch = await syncService.SynchronizeAsync(
-                scopedOrganizationId, CurrentUserId, full, visibleUserIds, cancellationToken);
+                scopedOrganizationId, CurrentUserId, full, null, cancellationToken);
             await audit.WriteAsync("time_control.directory_synchronized", scopedOrganizationId, CurrentUserId,
                 details: new
                 {
@@ -122,6 +112,42 @@ public sealed class WorkforceDirectoryController(
             : Ok(ToResponse(batch));
     }
 
+    [HttpGet("sources-status")]
+    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
+    public async Task<ActionResult<IReadOnlyCollection<WorkforceSourceStatusResponse>>> SourcesStatus(
+        [FromQuery] Guid? organizationId = null, CancellationToken cancellationToken = default)
+    {
+        var runs = await db.WorkforceSyncSourceRuns.AsNoTracking()
+            .Where(x => x.OrganizationId == ScopedOrganizationId)
+            .OrderByDescending(x => x.StartedAt).ToListAsync(cancellationToken);
+        return Ok(Enum.GetValues<ExternalWorkforceSource>().Select(source =>
+        {
+            var own = runs.Where(x => x.Source == source).ToArray();
+            var latest = own.FirstOrDefault();
+            var success = own.FirstOrDefault(x => x.Status == WorkforceSyncStatus.Succeeded);
+            var graphqlCode = latest?.ErrorCode?.StartsWith("monday_query_failed:", StringComparison.Ordinal) == true
+                ? latest.ErrorCode.Split(':', 2)[1] : null;
+            return new WorkforceSourceStatusResponse(source, success?.CompletedAt, latest?.StartedAt,
+                latest?.Status, latest?.ErrorCode, latest is null ? null : ReadableError(latest), graphqlCode);
+        }).ToArray());
+    }
+
+    private static string? ReadableError(WorkforceSyncSourceRun run)
+    {
+        if (run.ErrorCode is null) return null;
+        if (run.ErrorCode.StartsWith("monday_query_failed", StringComparison.Ordinal))
+            return run.ErrorMessage;
+        return run.ErrorCode switch
+        {
+            "monday_not_configured" => "A integração Monday não está configurada.",
+            "vrmais_not_configured" => "A integração VR Mais não está configurada.",
+            "source_sync_timeout" => "A fonte excedeu o tempo limite de consulta.",
+            "sync_cancelled" or "sync_interrupted" => "A sincronização foi interrompida; tente novamente.",
+            "time_snapshot_unknown_identity" => "A fonte retornou uma pessoa sem associação válida.",
+            _ => "A sincronização da fonte falhou. Verifique a configuração e tente novamente."
+        };
+    }
+
     [HttpGet("synchronizations/{batchId:guid}")]
     public async Task<ActionResult<WorkforceSyncResponse>> GetSynchronization(
         Guid batchId,
@@ -139,7 +165,7 @@ public sealed class WorkforceDirectoryController(
             : Ok(ToResponse(batch));
     }
 
-    private static WorkforceSyncResponse ToResponse(WorkforceSyncBatch batch)
+    internal static WorkforceSyncResponse ToResponse(WorkforceSyncBatch batch)
         => new(batch.Id, batch.Status, batch.StartedAt, batch.CompletedAt,
             batch.Sources.OrderBy(x => x.Source).Select(x => new WorkforceSyncSourceResponse(
                 x.Source, x.Status, x.ReceivedCount, x.CreatedCount, x.UpdatedCount, x.DeactivatedCount,

@@ -201,7 +201,7 @@ public sealed class ApiWorkflowTests
         var userTokens = (await acceptUser.Content.ReadFromJsonAsync<TokenResponse>(Json, cancellationToken))!;
 
         UseToken(client, userTokens.AccessToken);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(
             "/api/v1/organization/time-control/synchronizations", null, cancellationToken)).StatusCode);
 
         UseToken(client, adminTokens.AccessToken);
@@ -229,11 +229,11 @@ public sealed class ApiWorkflowTests
         }
         UseToken(client, workforceTokens.AccessToken);
         var memberSync = await client.PostAsync(
-            "/api/v1/organization/time-control/synchronizations", null, cancellationToken);
+            "/api/v1/me/time-control/refresh", null, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, memberSync.StatusCode);
         var memberSyncBatch = (await memberSync.Content.ReadFromJsonAsync<WorkforceSyncResponse>(Json, cancellationToken))!;
         Assert.All(memberSyncBatch.Sources, source =>
-            Assert.Equal(source.CoverageTo!.Value.AddDays(-19), source.CoverageFrom));
+            Assert.Equal(source.CoverageTo, source.CoverageFrom));
         Assert.Equal(["monday-42"], mondaySource.TimeRequests.Last().ExternalIds);
         Assert.Equal(["vr-84"], vrSource.TimeRequests.Last().ExternalIds);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(

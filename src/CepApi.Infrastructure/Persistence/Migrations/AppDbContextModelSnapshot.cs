@@ -814,6 +814,41 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.ToTable("workforce_sync_batches", (string)null);
                 });
 
+            modelBuilder.Entity("CepApi.Domain.WorkforceSyncPersonCoverage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("CoverageFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("CoverageTo")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("WorkforcePersonId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkforcePersonId");
+
+                    b.HasIndex("OrganizationId", "WorkforcePersonId", "Source", "CompletedAt");
+
+                    b.ToTable("workforce_sync_person_coverage", (string)null);
+                });
+
             modelBuilder.Entity("CepApi.Domain.WorkforceSyncSourceRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1326,6 +1361,15 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("CepApi.Domain.WorkforceSyncPersonCoverage", b =>
+                {
+                    b.HasOne("CepApi.Domain.WorkforcePerson", null)
+                        .WithMany()
+                        .HasForeignKey("WorkforcePersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CepApi.Domain.WorkforceSyncSourceRun", b =>

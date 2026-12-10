@@ -68,6 +68,8 @@ public static class DependencyInjection
         services.AddScoped<TimeNotificationScheduler>();
         services.AddScoped<FreshTimeAnalysisService>();
         services.AddScoped<PersonalOverviewService>();
+        if (configuration.GetValue("WorkforceIntegrations:AutomaticSyncEnabled", true))
+            services.AddHostedService<WorkforceSyncWorker>();
         if (configuration.GetValue("TimeNotifications:WorkerEnabled", true))
             services.AddHostedService<TimeNotificationWorker>();
         if (configuration.GetValue("EmailOutbox:Enabled", true))

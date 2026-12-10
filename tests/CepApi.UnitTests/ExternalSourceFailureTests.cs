@@ -70,6 +70,8 @@ public sealed class ExternalSourceFailureTests
         var exception = await Assert.ThrowsAsync<ExternalDirectoryException>(() => source.FetchAsync(Ct));
 
         Assert.Equal("monday_query_failed", exception.Code);
+        Assert.Equal(safeCode, exception.SourceErrorCode);
+        Assert.DoesNotContain("private", exception.Message, StringComparison.OrdinalIgnoreCase);
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Equal("users", entry.Fields["Operation"]);
