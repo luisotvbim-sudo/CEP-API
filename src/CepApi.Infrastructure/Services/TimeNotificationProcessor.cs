@@ -66,21 +66,29 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
                 return;
             }
         }
-        CreateReports(dispatch, people, window, snapshots, sourceStates);
+        var currentSettings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
+        var holidays = await db.Set<TimeControlHoliday>().AsNoTracking().Where(x => x.Date >= window.From && x.Date <= window.To)
+            .Select(x => new TimeHoliday(x.Date, x.Name, x.Type, x.CountsAsHoliday)).ToListAsync(cancellationToken);
+        CreateReports(dispatch, people, window, snapshots, sourceStates,
+            currentSettings.Rules() with { ToleranceMinutes = dispatch.ToleranceMinutes }, holidays);
         dispatch.Status = NotificationDispatchStatus.Completed;
         dispatch.CompletedAt = clock.UtcNow;
-        if (snapshots.Count != 2 || snapshots.Values.Any(x => !x.Complete)) dispatch.ErrorCode = "analysis_sources_incomplete";
+        if (people.Any(person =>
+            !snapshots.TryGetValue(ExternalWorkforceSource.Monday, out var monday) || !monday.Complete ||
+            EmploymentTypeResolver.Resolve(person) == EmploymentType.Clt &&
+            (!snapshots.TryGetValue(ExternalWorkforceSource.VrMais, out var vr) || !vr.Complete)))
+            dispatch.ErrorCode = "analysis_sources_incomplete";
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
     private void CreateReports(TimeNotificationDispatch dispatch, IReadOnlyCollection<WorkforcePerson> people,
         AnalysisWindow window, Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots,
-        List<TimeAnalysisSourceResponse> sourceStates)
+        List<TimeAnalysisSourceResponse> sourceStates, TimeAnalysisRules rules, IReadOnlyList<TimeHoliday> holidays)
     {
         foreach (var person in people)
         {
-            var response = freshAnalysis.Analyze(person, window, dispatch.ToleranceMinutes, dispatch.SettingsVersion, snapshots, sourceStates);
+            var response = freshAnalysis.Analyze(person, window, dispatch.ToleranceMinutes, dispatch.SettingsVersion, snapshots, sourceStates, rules, holidays);
             var analysis = response;
             var report = new TimeAnalysisReport
             {
@@ -94,7 +102,8 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
                 AnalysisJson = TimeAnalysisJson.Write(response)
             };
             db.Add(report);
-            var hasConfirmedError = analysis.Days.Any(x => x.Issues.Any(i => i is "odd_punches" or "running_timer" or "above_tolerance"));
+            var hasConfirmedError = analysis.SemanasForaDoLimite > 0 ||
+                analysis.Days.Any(x => x.Issues.Any(i => i is "odd_punches" or "running_timer" or "above_tolerance"));
             // The 10:00 reminder is only for an identified error yesterday, not
             // a missing weekend record or an unavailable upstream service.
             if (dispatch.ReportOnly || dispatch.Kind == NotificationScheduleKind.PreviousDay && !hasConfirmedError) continue;

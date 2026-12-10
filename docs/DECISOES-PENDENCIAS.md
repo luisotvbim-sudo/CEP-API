@@ -1,6 +1,8 @@
 # Decisões e pendências — CEP-API
 
-> **T1, 10/12/2026:** referências abaixo a times, liderança, energia, PIN e telemetria estão descontinuadas. Consulte o [contexto atual](CONTEXTO-ATUAL.md). As demais mudanças do plano pertencem a tarefas posteriores.
+> **T3, 10/12/2026:** o plano de reestruturação prevalece sobre as regras antigas abaixo. Times, liderança, energia, PIN e telemetria estão descontinuados. Calendário, totais parciais e índice são descritos no [contexto atual](CONTEXTO-ATUAL.md). A T2 ainda precisa ser integrada para ativar PJ por pessoa.
+
+Decisões de implementação T3: `acimaSaldo` compara o saldo percentual **assinado** com o limite; `acimaDivergencia` compara a divergência não negativa. Ambos usam `>` estrito. A semana PJ só recebe comparação de 40h ± 5h quando segunda a sexta inteiras estão no intervalo; os períodos livres continuam usando 8h por dia útil. Um dia PJ sem registro recebe status `dia_morto` e também a ocorrência de limite diário, pois a diferença é −8h. O seed considera todo `facultativo` como não feriado até edição do ADM. Essas escolhas devem ser revistas na junção T2/T4 se o produto exigir outro significado para o filtro de saldo.
 
 Decisão do responsável em 05/10/2026: reduzir o mínimo de senha de 12 para 6 caracteres, conservando máximo de 200 e demais regras. Aplicável à ativação, recuperação e troca; requer alinhamento do Front e das mensagens de convite.
 
@@ -23,7 +25,7 @@ Fontes: [contrato aprovado](conciliacao-horas/contrato-analises-notificacoes.md)
 |---|---|---|
 | Transferência de time | `TimeControlAccessService` usa vínculo vigente hoje | Líder atual vê registros anteriores; não há atribuição histórica por time |
 | Sobreposição Monday | `TimeAnalysisEngine` deduplica mesma chave e soma sessões distintas | Não prometer duração única de intervalos simultâneos ou ocorrência própria de sobreposição |
-| Agregados | Cada total exige todos os dias calculáveis daquele total | Lacuna mantém agregado nulo; não há subtotal certificado ou taxa de cobertura no DTO |
+| Agregados (histórico) | T3 soma apenas dias contados e informa contagens | Lacunas não anulam saldo e divergência; percentuais só existem com base positiva |
 | Histórico | `SummarizeImportedDay` não estende sessões e VR atual fica nulo | Snapshot importado não é decisão atual nem prova de cobertura |
 | VR no dia corrente | `reports/work_days` omitiu 06/10/2026 em leitura autorizada, enquanto `reports/time_cards` trouxe registros para a mesma identidade e data; o adaptador consulta este último quando falta a linha de hoje | Consulta vazia mantém nulo; não comprova ausência de batidas nem prazo de atualização do relatório de jornada |
 | Relatórios | GET analyses lista banco | Consultar não reavalia fontes nem resolve ocorrências |

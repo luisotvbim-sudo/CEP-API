@@ -22,13 +22,13 @@ public sealed class ImportedHistoryTests
     }
 
     [Fact]
-    public void Missing_Monday_is_unknown_even_when_VR_explicitly_reports_zero()
+    public void Missing_Monday_counts_zero_when_VR_explicitly_reports_zero()
     {
         var result = TimeAnalysisEngine.SummarizeImportedDay(Day, Now, 30, [Vr(0)]);
-        Assert.Null(result.MondaySeconds);
+        Assert.Equal(0, result.MondaySeconds);
         Assert.Equal(0, result.VrSeconds);
-        Assert.Null(result.DeltaSeconds);
-        Assert.Contains("incomplete", result.Issues);
+        Assert.Equal(0, result.DeltaSeconds);
+        Assert.True(result.Counted);
     }
 
     [Fact]
@@ -73,14 +73,13 @@ public sealed class ImportedHistoryTests
         var days = TimeAnalysisEngine.SummarizeImportedDays([future, Day, earlier, Day], Now, 30,
             [Monday("08:00", "09:00"), Vr(3600)]);
 
-        Assert.Equal(new[] { earlier, Day, future }, days.Select(x => x.Day));
-        Assert.Null(days[0].MondaySeconds);
-        Assert.Equal(3600, days[1].MondaySeconds);
-        Assert.Equal(3600, days[1].VrSeconds);
-        Assert.Equal(0, days[1].DeltaSeconds);
-        Assert.True(days[2].Partial);
-        Assert.Null(days[2].VrSeconds);
-        Assert.Equal(new[] { "incomplete" }, days[2].Issues);
+        Assert.Equal(new[] { Day, future }, days.Select(x => x.Day));
+        Assert.Equal(3600, days[0].MondaySeconds);
+        Assert.Equal(3600, days[0].VrSeconds);
+        Assert.Equal(0, days[0].DeltaSeconds);
+        Assert.True(days[1].Partial);
+        Assert.Null(days[1].VrSeconds);
+        Assert.Equal(new[] { "incomplete" }, days[1].Issues);
     }
 
     private static WorkforceTimeRecord Vr(int seconds) => new()

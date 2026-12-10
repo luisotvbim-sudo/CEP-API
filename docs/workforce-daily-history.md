@@ -1,14 +1,15 @@
 # Resumo diário do histórico
 
-`GET /api/v1/organization/time-control/history` inclui `days: TimeAnalysisDay[]` em cada `WorkforcePersonHistoryResponse`, preservando `records` e parâmetros. Não há migration ou novo endpoint.
+`GET /api/v1/organization/time-control/history` inclui `days: TimeAnalysisDay[]` em cada `WorkforcePersonHistoryResponse`, preservando `records` e parâmetros. A migration T3 adiciona o calendário de feriados global.
 
-Os dias são as datas civis distintas dos registros visíveis, em ordem crescente. O filtro `source` limita registros e dias visíveis, mas os totais de cada dia usam as duas identidades da mesma pessoa. A consulta mantém o isolamento por organização: ADM vê todas as pessoas da organização e Colaborador vê somente a própria associação, inclusive quando há filtro de pessoa.
+Os dias são todos os dias úteis do intervalo, em ordem crescente, exceto feriados que contam como tal para CLT. Sábado e domingo não aparecem nem em `days` nem em `records`. O filtro `source` limita os registros visíveis, mas os cálculos de cada dia usam as fontes necessárias à pessoa. A consulta mantém o isolamento por organização: ADM vê todas as pessoas da organização e Colaborador vê somente a própria associação, inclusive quando há filtro de pessoa.
 
 `TimeAnalysisEngine.SummarizeImportedDays` prepara os registros de cada pessoa uma vez e calcula apenas as datas selecionadas. O histórico e o resumo de horas reutilizam o cálculo diário. A resposta traz durações em segundos, diferença Monday − VR, indicação de dia parcial e motivos de indisponibilidade com base nos registros importados.
 
-- Ausência de lançamento Monday não comprova cobertura: total nulo, nunca zero presumido.
+- CLT sem nada nas duas fontes é `folga`; com VR sem Monday conta Monday zero. Com Monday sem VR é `sem_ponto`, fora do índice.
+- PJ sem Monday é `dia_morto`, contado como zero frente à meta de 8h. A seleção PJ real depende da junção T2.
 - Duração nula/negativa e cronômetro aberto impedem total Monday; não se prolonga timer importado até o instante da consulta.
-- VR ausente, múltiplo ou inconsistente não produz diferença; batidas ímpares preservam o motivo do motor.
+- VR ausente com Monday produz `sem_ponto`; VR múltiplo ou inconsistente permanece desconhecido; batidas ímpares preservam o motivo do motor.
 - No dia corrente, a jornada VR fica nula, sem estimar atividade após a importação. Datas futuras ficam parciais com totais nulos.
 - Zero explicitamente válido permanece zero; diferença preserva segundos e sinal.
 - Tolerância usa a configuração global atual. Não altera relatórios persistidos anteriormente.

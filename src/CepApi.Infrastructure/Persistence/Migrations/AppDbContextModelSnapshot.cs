@@ -420,6 +420,43 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.ToTable("analysis_reports", "time_control");
                 });
 
+            modelBuilder.Entity("CepApi.Domain.TimeControlHoliday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CountsAsHoliday")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("holidays", "time_control", t =>
+                        {
+                            t.HasCheckConstraint("ck_holiday_type", "\"Type\" IN ('nacional', 'municipal', 'facultativo')");
+                        });
+                });
+
             modelBuilder.Entity("CepApi.Domain.TimeControlSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -430,6 +467,22 @@ namespace CepApi.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("AutomaticEnabled")
                         .HasColumnType("boolean");
+
+                    b.Property<decimal>("LimiteIndice")
+                        .HasPrecision(7, 3)
+                        .HasColumnType("numeric(7,3)");
+
+                    b.Property<int>("PjDailyHours")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PjDailyLimitMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PjWeeklyHours")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PjWeeklyLimitMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<int>("ToleranceMinutes")
                         .HasColumnType("integer");
@@ -448,6 +501,8 @@ namespace CepApi.Infrastructure.Persistence.Migrations
 
                     b.ToTable("app_settings", "time_control", t =>
                         {
+                            t.HasCheckConstraint("ck_pj_limits", "\"PjDailyHours\" > 0 AND \"PjDailyLimitMinutes\" >= 0 AND \"PjWeeklyHours\" > 0 AND \"PjWeeklyLimitMinutes\" >= 0 AND \"LimiteIndice\" >= 0");
+
                             t.HasCheckConstraint("ck_settings_singleton", "\"Id\" = 1");
 
                             t.HasCheckConstraint("ck_tolerance", "\"ToleranceMinutes\" BETWEEN 0 AND 1440");
@@ -458,6 +513,11 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         {
                             Id = 1,
                             AutomaticEnabled = false,
+                            LimiteIndice = 7m,
+                            PjDailyHours = 8,
+                            PjDailyLimitMinutes = 60,
+                            PjWeeklyHours = 40,
+                            PjWeeklyLimitMinutes = 300,
                             ToleranceMinutes = 30,
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 9, 29, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Version = new Guid("53321a5f-3dd2-4eb8-86ec-c9e154f3f011")

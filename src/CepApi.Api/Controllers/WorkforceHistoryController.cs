@@ -57,16 +57,19 @@ public sealed class WorkforceHistoryController(
         var recordsByIdentity = records.GroupBy(x => x.ExternalIdentityId).ToDictionary(x => x.Key, x => x.ToArray());
 
         var now = clock.UtcNow;
-        var tolerance = await db.Set<TimeControlSettings>().Select(x => x.ToleranceMinutes).SingleAsync(cancellationToken);
+        var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
+        var holidays = await db.Set<TimeControlHoliday>().AsNoTracking().Where(x => x.Date >= from && x.Date <= to)
+            .Select(x => new TimeHoliday(x.Date, x.Name, x.Type, x.CountsAsHoliday)).ToListAsync(cancellationToken);
         var response = new WorkforceAdminHistoryResponse(from, to, now, people.Select(person =>
         {
             var allRecords = recordsByIdentity.GetValueOrDefault(person.MondayIdentityId, [])
                 .Concat(recordsByIdentity.GetValueOrDefault(person.VrMaisIdentityId, []))
                 .OrderBy(x => x.WorkDate).ThenBy(x => x.Source).ThenBy(x => x.StartedAt)
                 .ToArray();
-            var personRecords = allRecords.Where(x => source is null || x.Source == source).Select(ToResponse).ToArray();
-            var days = TimeAnalysisEngine.SummarizeImportedDays(personRecords.Select(x => x.WorkDate),
-                now, tolerance, allRecords);
+            var personRecords = allRecords.Where(x => x.WorkDate.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                .Where(x => source is null || x.Source == source).Select(ToResponse).ToArray();
+            var days = TimeAnalysisEngine.SummarizeImportedDays(from, to,
+                now, settings.ToleranceMinutes, allRecords, EmploymentTypeResolver.Resolve(person), holidays, settings.Rules());
             return new WorkforcePersonHistoryResponse(person.Id, person.UserId, person.DisplayName, person.Email, personRecords, days);
         }).ToArray());
 

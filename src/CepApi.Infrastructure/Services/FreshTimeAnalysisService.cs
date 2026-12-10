@@ -15,8 +15,12 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
         var sourceStates = new List<TimeAnalysisSourceResponse>();
         foreach (var source in sources)
         {
-            var ids = people.Select(p => source.Source == ExternalWorkforceSource.Monday ? p.MondayIdentity : p.VrMaisIdentity)
-                .Where(x => x.IsActive).Select(x => x.ExternalId).Distinct().ToArray();
+            if (source.Source == ExternalWorkforceSource.VrMais &&
+                people.All(person => EmploymentTypeResolver.Resolve(person) == EmploymentType.Pj)) continue;
+            var ids = people.Where(p => source.Source == ExternalWorkforceSource.Monday ||
+                    EmploymentTypeResolver.Resolve(p) == EmploymentType.Clt)
+                .Select(p => source.Source == ExternalWorkforceSource.Monday ? p.MondayIdentity : p.VrMaisIdentity)
+                .Where(x => x is { IsActive: true }).Select(x => x!.ExternalId).Distinct().ToArray();
             if (ids.Length == 0)
             {
                 sourceStates.Add(new(source.Source, "incomplete", "source_scope_empty", clock.UtcNow));
@@ -47,21 +51,26 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
     }
 
     public TimeAnalysisResponse Analyze(WorkforcePerson person, AnalysisWindow window, int toleranceMinutes, Guid settingsVersion,
-        Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots, List<TimeAnalysisSourceResponse> sourceStates)
-        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, snapshots, sourceStates, false);
+        Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots, List<TimeAnalysisSourceResponse> sourceStates,
+        TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null)
+        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, snapshots, sourceStates, false, rules, holidays);
 
     internal TimeAnalysisResponse ProjectAvailableSource(WorkforcePerson person, AnalysisWindow window, int toleranceMinutes, Guid settingsVersion,
-        ExternalWorkforceSource source, ExternalWorkforceTimeSnapshot snapshot, List<TimeAnalysisSourceResponse> sourceStates)
-        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, new() { [source] = snapshot }, sourceStates, true);
+        ExternalWorkforceSource source, ExternalWorkforceTimeSnapshot snapshot, List<TimeAnalysisSourceResponse> sourceStates,
+        TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null)
+        => AnalyzeCore(person, window, toleranceMinutes, settingsVersion, new() { [source] = snapshot }, sourceStates, true, rules, holidays);
 
     private TimeAnalysisResponse AnalyzeCore(WorkforcePerson person, AnalysisWindow window, int toleranceMinutes, Guid settingsVersion,
         Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots, List<TimeAnalysisSourceResponse> sourceStates,
-        bool preserveAvailableSourceValues = false)
+        bool preserveAvailableSourceValues = false, TimeAnalysisRules? rules = null, IReadOnlyList<TimeHoliday>? holidays = null)
     {
+        var employmentType = EmploymentTypeResolver.Resolve(person);
         var records = new List<WorkforceTimeRecord>();
         foreach (var (source, sourceRecords) in snapshots.ToDictionary(pair => pair.Key, pair => pair.Value.Records.ToLookup(record => record.ExternalIdentityId, StringComparer.Ordinal)))
         {
+            if (source == ExternalWorkforceSource.VrMais && employmentType == EmploymentType.Pj) continue;
             var identity = source == ExternalWorkforceSource.Monday ? person.MondayIdentity : person.VrMaisIdentity;
+            if (identity is null) continue;
             records.AddRange(sourceRecords[identity.ExternalId].Select(r => new WorkforceTimeRecord
             {
                 OrganizationId = person.OrganizationId,
@@ -78,10 +87,24 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
                 LastSyncedAt = clock.UtcNow
             }));
         }
-        var complete = snapshots.Count == 2 && snapshots.Values.All(x => x.Complete && x.From <= window.From && x.To >= window.To) &&
-            person.MondayIdentity.IsActive && person.VrMaisIdentity.IsActive;
-        var analysis = TimeAnalysisEngine.Analyze(window.From, window.To, window.Cutoff, toleranceMinutes, records, complete || preserveAvailableSourceValues);
+        var required = employmentType == EmploymentType.Pj
+            ? new[] { ExternalWorkforceSource.Monday }
+            : new[] { ExternalWorkforceSource.Monday, ExternalWorkforceSource.VrMais };
+        var complete = required.All(source => snapshots.TryGetValue(source, out var snapshot) && snapshot.Complete &&
+            snapshot.From <= window.From && snapshot.To >= window.To) && person.MondayIdentity.IsActive &&
+            (employmentType == EmploymentType.Pj || person.VrMaisIdentity.IsActive);
+        var analysis = TimeAnalysisEngine.Analyze(window.From, window.To, window.Cutoff, toleranceMinutes, records,
+            complete || preserveAvailableSourceValues, employmentType, holidays, rules);
         return new TimeAnalysisResponse(analysis.From, analysis.To, analysis.Cutoff, analysis.ToleranceMinutes, analysis.Days,
-            analysis.VrSeconds, analysis.MondaySeconds, analysis.DeltaSeconds, analysis.AbsoluteDivergenceSeconds, analysis.HasIssues, settingsVersion, sourceStates);
+            analysis.VrSeconds, analysis.MondaySeconds, analysis.DeltaSeconds, analysis.AbsoluteDivergenceSeconds, analysis.HasIssues, settingsVersion, sourceStates)
+        {
+            EmploymentType = employmentType,
+            BaseSeconds = analysis.BaseSeconds, SaldoPercentual = analysis.SaldoPercentual,
+            DivergenciaPercentual = analysis.DivergenciaPercentual, LimiteIndice = analysis.LimiteIndice,
+            AcimaSaldo = analysis.AcimaSaldo, AcimaDivergencia = analysis.AcimaDivergencia,
+            DiasContados = analysis.DiasContados, Folgas = analysis.Folgas, SemPonto = analysis.SemPonto,
+            DiasMortos = analysis.DiasMortos, DiasForaDoLimite = analysis.DiasForaDoLimite,
+            SemanasForaDoLimite = analysis.SemanasForaDoLimite
+        };
     }
 }

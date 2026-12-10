@@ -4,6 +4,9 @@
     <ProjectReference Include="..\CepApi.Domain\CepApi.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\data\feriados-bh.json" LogicalName="CepApi.Infrastructure.data.feriados-bh.json" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="MailKit" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />

@@ -4,12 +4,39 @@ using System.Text.Json;
 namespace CepApi.Domain;
 
 public enum AnalysisPeriod { Daily, Weekly, Sprint, PreviousDay }
+public enum EmploymentType { Clt, Pj }
+public sealed record TimeAnalysisRules(int ToleranceMinutes = 30, int PjDailyHours = 8,
+    int PjDailyLimitMinutes = 60, int PjWeeklyHours = 40, int PjWeeklyLimitMinutes = 300,
+    decimal LimiteIndice = 7);
+public sealed record TimeHoliday(DateOnly Date, string Name, string Type, bool CountsAsHoliday);
+public sealed record TimePeriodIndex(long BaseSeconds, long MondaySeconds, long SaldoSeconds,
+    long DivergenciaSeconds, decimal? SaldoPercentual, decimal? DivergenciaPercentual,
+    bool AcimaSaldo, bool AcimaDivergencia);
 public sealed record AnalysisWindow(DateOnly From, DateOnly To, DateTimeOffset Cutoff);
 public sealed record TimeAnalysisDay(DateOnly Day, long? VrSeconds, long? MondaySeconds,
-    long? DeltaSeconds, bool Partial, IReadOnlyList<string> Issues);
+    long? DeltaSeconds, bool Partial, IReadOnlyList<string> Issues)
+{
+    public string Status { get; init; } = "contado";
+    public bool Counted { get; init; }
+    public long? BaseSeconds { get; init; }
+}
 public sealed record TimeAnalysisResult(DateOnly From, DateOnly To, DateTimeOffset Cutoff,
     int ToleranceMinutes, IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds,
-    long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues);
+    long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues)
+{
+    public long BaseSeconds { get; init; }
+    public decimal? SaldoPercentual { get; init; }
+    public decimal? DivergenciaPercentual { get; init; }
+    public decimal LimiteIndice { get; init; } = 7;
+    public bool AcimaSaldo { get; init; }
+    public bool AcimaDivergencia { get; init; }
+    public int DiasContados { get; init; }
+    public int Folgas { get; init; }
+    public int SemPonto { get; init; }
+    public int DiasMortos { get; init; }
+    public int DiasForaDoLimite { get; init; }
+    public int SemanasForaDoLimite { get; init; }
+}
 
 /// <summary>One calculation path for reports, interactive queries and notifications.
 /// The caller supplies records for exactly one person and verifies source coverage/freshness.</summary>
@@ -20,24 +47,31 @@ public static class TimeAnalysisEngine
     /// fresh source consultation and does not certify synchronization coverage.</summary>
     public static TimeAnalysisDay SummarizeImportedDay(DateOnly day, DateTimeOffset now,
         int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records) =>
-        SummarizeImportedDays([day], now, toleranceMinutes, records)[0];
+        SummarizeImportedDays([day], now, toleranceMinutes, records).Single();
 
     public static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(DateOnly from, DateOnly to,
-        DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records)
+        DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records,
+        EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
+        TimeAnalysisRules? rules = null)
     {
         var today = LocalDate(now);
         ValidateRange(from, to, today);
-        return SummarizeImportedDays(DatesInRange(from, to), now, toleranceMinutes, records, today);
+        return SummarizeImportedDays(DatesInRange(from, to), now, toleranceMinutes, records, today, employmentType, holidays, rules);
     }
 
     public static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(IEnumerable<DateOnly> dates,
-        DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records) =>
-        SummarizeImportedDays(dates.Distinct().Order(), now, toleranceMinutes, records, LocalDate(now));
+        DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records,
+        EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
+        TimeAnalysisRules? rules = null) =>
+        SummarizeImportedDays(dates.Distinct().Order(), now, toleranceMinutes, records, LocalDate(now), employmentType, holidays, rules);
 
     private static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(IEnumerable<DateOnly> dates,
-        DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, DateOnly today)
+        DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, DateOnly today,
+        EmploymentType employmentType, IEnumerable<TimeHoliday>? holidays, TimeAnalysisRules? rules)
     {
-        var selected = dates.ToArray();
+        rules = (rules ?? new(toleranceMinutes)) with { ToleranceMinutes = toleranceMinutes };
+        var selected = dates.Where(IsWeekday).Where(day => employmentType == EmploymentType.Pj ||
+            !(holidays?.Any(h => h.Date == day && h.CountsAsHoliday) ?? false)).ToArray();
         var observed = selected.TakeWhile(day => day <= today).ToArray();
         // Legacy imported history can contain future-dated records. Keep those days visible as unknown.
         var future = selected.Skip(observed.Length)
@@ -46,29 +80,24 @@ public static class TimeAnalysisEngine
 
         var input = records.Where(x => !x.IsRemoved).ToArray();
         var byDay = input.ToLookup(x => x.WorkDate);
-        return AnalyzeDays(observed, now, today, toleranceMinutes, input, true)
-            .Select(day => AsImportedDay(day, byDay[day.Day])).Concat(future).ToArray();
+        return AnalyzeDays(observed, now, today, rules, input, true, employmentType)
+            .Select(day => AsImportedDay(day, byDay[day.Day], employmentType, rules)).Concat(future).ToArray();
     }
 
-    private static TimeAnalysisDay AsImportedDay(TimeAnalysisDay result, IEnumerable<WorkforceTimeRecord> records)
+    private static TimeAnalysisDay AsImportedDay(TimeAnalysisDay result, IEnumerable<WorkforceTimeRecord> records,
+        EmploymentType employmentType, TimeAnalysisRules rules)
     {
         var mondayRows = records.Where(x => x.Source == ExternalWorkforceSource.Monday).ToArray();
         var vrRows = records.Where(x => x.Source == ExternalWorkforceSource.VrMais);
-        var monday = mondayRows.Length == 0 || mondayRows.Any(x => x.DurationSeconds is null or < 0 ||
+        var monday = mondayRows.Length == 0 ? 0 : mondayRows.Any(x => x.DurationSeconds is null or < 0 ||
             x.EndedAt is null || x.State == "running") ? null : result.MondaySeconds;
         // Today's punches are a stored snapshot: never infer work after their last import.
-        var vr = result.Partial ? null : result.VrSeconds;
+        var vr = employmentType == EmploymentType.Pj ? null : result.Partial ? null : result.VrSeconds;
         if (vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
-        var delta = monday.HasValue && vr.HasValue ? result.DeltaSeconds : null;
-        var issues = result.Issues.Where(x => delta.HasValue || x != "above_tolerance").ToHashSet();
-        if (monday is null || vr is null) issues.Add("incomplete");
-        return result with
-        {
-            MondaySeconds = monday,
-            VrSeconds = vr,
-            DeltaSeconds = delta,
-            Issues = issues.Order(StringComparer.Ordinal).ToArray()
-        };
+        var issues = result.Issues.Where(x => x is not ("above_tolerance" or "incomplete")).ToHashSet();
+        if (monday is null || employmentType == EmploymentType.Clt && vrRows.Any() && vr is null) issues.Add("incomplete");
+        return Classify(result.Day, vr, monday, result.Partial, issues, employmentType, rules,
+            mondayRows.Length > 0, vrRows.Any());
     }
 
     public static TimeZoneInfo SaoPaulo { get; } = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
@@ -88,23 +117,70 @@ public static class TimeAnalysisEngine
             AnalysisPeriod.Daily => new(today, today, cutoff),
             AnalysisPeriod.Weekly => new(today.AddDays(-(((int)today.DayOfWeek + 6) % 7)), today, cutoff),
             AnalysisPeriod.Sprint => new(new DateOnly(today.Year, today.Month, today.Day < 15 ? 1 : 15), today, cutoff),
-            AnalysisPeriod.PreviousDay => new(today.AddDays(-1), today.AddDays(-1), cutoff),
+            AnalysisPeriod.PreviousDay => new(PreviousWeekday(today), PreviousWeekday(today), cutoff),
             _ => throw new ArgumentOutOfRangeException(nameof(period))
         };
     }
 
     public static TimeAnalysisResult Analyze(DateOnly from, DateOnly to, DateTimeOffset cutoff,
-        int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, bool sourcesComplete)
+        int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, bool sourcesComplete,
+        EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
+        TimeAnalysisRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         var today = LocalDate(cutoff);
         ValidateRange(from, to, today);
-        var days = AnalyzeDays(DatesInRange(from, to), cutoff, today, toleranceMinutes, records, sourcesComplete);
-        var vrTotal = days.All(x => x.VrSeconds.HasValue) ? days.Sum(x => x.VrSeconds) : null;
-        var mondayTotal = days.All(x => x.MondaySeconds.HasValue) ? days.Sum(x => x.MondaySeconds) : null;
-        var deltaTotal = days.All(x => x.DeltaSeconds.HasValue) ? days.Sum(x => x.DeltaSeconds) : null;
-        long? absoluteDivergence = days.All(x => x.DeltaSeconds.HasValue) ? days.Sum(x => Math.Abs(x.DeltaSeconds!.Value)) : null;
-        return new(from, to, cutoff, toleranceMinutes, days, vrTotal, mondayTotal, deltaTotal, absoluteDivergence, days.Any(x => x.Issues.Count > 0));
+        rules = (rules ?? new(toleranceMinutes)) with { ToleranceMinutes = toleranceMinutes };
+        var dates = DatesInRange(from, to).Where(IsWeekday).Where(day => employmentType == EmploymentType.Pj ||
+            !(holidays?.Any(h => h.Date == day && h.CountsAsHoliday) ?? false));
+        var days = AnalyzeDays(dates, cutoff, today, rules, records, sourcesComplete, employmentType);
+        return Aggregate(from, to, cutoff, rules, days);
+    }
+
+    public static TimeAnalysisResult Aggregate(DateOnly from, DateOnly to, DateTimeOffset cutoff,
+        TimeAnalysisRules rules, IReadOnlyList<TimeAnalysisDay> days)
+    {
+        var counted = days.Where(x => x.Counted).ToArray();
+        var index = CalculateIndex(counted, rules.LimiteIndice);
+        var weeklyOut = days.Where(x => x.Counted).GroupBy(x => x.Day.AddDays(-(((int)x.Day.DayOfWeek + 6) % 7)))
+            .Count(g => g.Count() == 5 && g.Max(x => x.Day) <= LocalDate(cutoff) &&
+                Math.Abs(g.Sum(x => x.MondaySeconds ?? 0) - (long)rules.PjWeeklyHours * 3600) >
+                (long)rules.PjWeeklyLimitMinutes * 60 && g.All(x => x.VrSeconds is null));
+        return new(from, to, cutoff, rules.ToleranceMinutes, days,
+            counted.Length == 0 || counted.All(x => x.VrSeconds is null) ? null : index.BaseSeconds,
+            counted.Length == 0 ? null : index.MondaySeconds, counted.Length == 0 ? null : index.SaldoSeconds,
+            counted.Length == 0 ? null : index.DivergenciaSeconds,
+            days.Any(x => x.Issues.Count > 0 || x.Status is "sem_ponto" or "dia_morto"))
+        {
+            BaseSeconds = index.BaseSeconds, SaldoPercentual = index.SaldoPercentual,
+            DivergenciaPercentual = index.DivergenciaPercentual,
+            LimiteIndice = rules.LimiteIndice, AcimaSaldo = index.AcimaSaldo,
+            AcimaDivergencia = index.AcimaDivergencia, DiasContados = counted.Length,
+            Folgas = days.Count(x => x.Status == "folga"), SemPonto = days.Count(x => x.Status == "sem_ponto"),
+            DiasMortos = days.Count(x => x.Status == "dia_morto"), DiasForaDoLimite = days.Count(x => x.Issues.Contains("above_tolerance")),
+            SemanasForaDoLimite = weeklyOut
+        };
+    }
+
+    public static TimePeriodIndex CalculateIndex(IEnumerable<TimeAnalysisDay> days, decimal limiteIndice)
+    {
+        var counted = days.Where(x => x.Counted).ToArray();
+        long basis = counted.Sum(x => x.BaseSeconds ?? 0);
+        long monday = counted.Sum(x => x.MondaySeconds ?? 0);
+        long divergence = counted.Sum(x => Math.Abs(x.DeltaSeconds ?? 0));
+        var saldo = monday - basis;
+        var saldoPercent = basis > 0 ? 100m * saldo / basis : (decimal?)null;
+        var divergencePercent = basis > 0 ? 100m * divergence / basis : (decimal?)null;
+        return new(basis, monday, saldo, divergence, saldoPercent, divergencePercent,
+            saldoPercent > limiteIndice, divergencePercent > limiteIndice);
+    }
+
+    private static bool IsWeekday(DateOnly day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+    private static DateOnly PreviousWeekday(DateOnly today)
+    {
+        var day = today.AddDays(-1);
+        while (!IsWeekday(day)) day = day.AddDays(-1);
+        return day;
     }
 
     private static void ValidateRange(DateOnly from, DateOnly to, DateOnly today)
@@ -117,9 +193,10 @@ public static class TimeAnalysisEngine
         Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays);
 
     private static List<TimeAnalysisDay> AnalyzeDays(IEnumerable<DateOnly> dates, DateTimeOffset cutoff,
-        DateOnly today, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, bool sourcesComplete)
+        DateOnly today, TimeAnalysisRules rules, IEnumerable<WorkforceTimeRecord> records,
+        bool sourcesComplete, EmploymentType employmentType)
     {
-        if (toleranceMinutes < 0) throw new ArgumentOutOfRangeException(nameof(toleranceMinutes));
+        if (rules.ToleranceMinutes < 0) throw new ArgumentOutOfRangeException(nameof(rules));
         // Snapshot retries must never count the same source session/day twice.
         var input = records.GroupBy(x => (x.Source, x.ExternalIdentityId, x.ExternalKey))
             .Select(group => group.MaxBy(x => x.LastSyncedAt)!)
@@ -135,7 +212,7 @@ public static class TimeAnalysisEngine
             var end = StartOfDay(day.AddDays(1));
             if (end > cutoff) end = cutoff;
             var vrRows = vrByDay[day].ToArray();
-            long? vr = vrRows.Length == 1 ? VrSeconds(vrRows[0], day, end, partial, issues) : null;
+            long? vr = employmentType == EmploymentType.Pj ? null : vrRows.Length == 1 ? VrSeconds(vrRows[0], day, end, partial, issues) : null;
             long? monday = 0;
             foreach (var row in mondayRows)
             {
@@ -159,14 +236,40 @@ public static class TimeAnalysisEngine
                 var clippedEnd = stopped < end ? stopped : end;
                 if (monday.HasValue) monday += Math.Max(0, (long)(clippedEnd - clippedStart).TotalSeconds);
             }
-            if (!sourcesComplete) { vr = null; monday = null; }
-            if (vr is null || monday is null) issues.Add("incomplete");
-            var delta = vr.HasValue && monday.HasValue && !issues.Contains("odd_punches") &&
-                !issues.Contains("running_timer") && !issues.Contains("incomplete") ? monday - vr : null;
-            if (delta.HasValue && Math.Abs(delta.Value) > (long)toleranceMinutes * 60) issues.Add("above_tolerance");
-            days.Add(new(day, vr, monday, delta, partial, issues.Order(StringComparer.Ordinal).ToArray()));
+            if (!sourcesComplete) { vr = null; monday = null; issues.Add("incomplete"); }
+            days.Add(Classify(day, vr, monday, partial, issues, employmentType, rules,
+                mondayRows.Any(x => x.WorkDate == day), vrRows.Length > 0));
         }
         return days;
+    }
+
+    private static TimeAnalysisDay Classify(DateOnly day, long? vr, long? monday, bool partial,
+        HashSet<string> issues, EmploymentType employmentType, TimeAnalysisRules rules,
+        bool hasMonday, bool hasVr)
+    {
+        var invalid = issues.Contains("odd_punches") || issues.Contains("running_timer") || issues.Contains("incomplete");
+        string status;
+        long? basis = null;
+        long? delta = null;
+        if (invalid || monday is null || employmentType == EmploymentType.Clt && hasVr && vr is null)
+        {
+            issues.Add("incomplete");
+            status = issues.Contains("odd_punches") ? "odd_punches" : issues.Contains("running_timer") ? "running_timer" : "incomplete";
+        }
+        else if (employmentType == EmploymentType.Clt && !hasMonday && !hasVr) status = "folga";
+        else if (employmentType == EmploymentType.Clt && !hasVr) status = "sem_ponto";
+        else
+        {
+            basis = employmentType == EmploymentType.Pj ? (long)rules.PjDailyHours * 3600 : vr;
+            delta = monday - basis;
+            var limit = employmentType == EmploymentType.Pj ? rules.PjDailyLimitMinutes : rules.ToleranceMinutes;
+            var outside = Math.Abs(delta.GetValueOrDefault()) > (long)limit * 60;
+            status = employmentType == EmploymentType.Pj && !hasMonday ? "dia_morto" :
+                outside ? "fora_do_limite" : "contado";
+            if (outside) issues.Add("above_tolerance");
+        }
+        return new(day, vr, monday, delta, partial, issues.Order(StringComparer.Ordinal).ToArray())
+        { Status = status, Counted = basis.HasValue, BaseSeconds = basis };
     }
 
     private static long? VrSeconds(WorkforceTimeRecord row, DateOnly day, DateTimeOffset cutoff,

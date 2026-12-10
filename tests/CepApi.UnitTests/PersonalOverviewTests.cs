@@ -5,7 +5,7 @@ namespace CepApi.UnitTests;
 
 public sealed class PersonalOverviewTests
 {
-    private static readonly DateTimeOffset Cutoff = DateTimeOffset.Parse("2026-10-05T15:00:00Z");
+    private static readonly DateTimeOffset Cutoff = DateTimeOffset.Parse("2026-10-06T15:00:00Z");
 
     [Theory]
     [InlineData(-1801, PersonalOverviewStatus.Difference)]

@@ -12,10 +12,11 @@ public sealed class HoursSummaryService(AppDbContext db)
         DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
-        var tolerance = await db.Set<TimeControlSettings>().Select(x => x.ToleranceMinutes).SingleAsync(cancellationToken);
+        var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
+        var holidays = await db.Set<TimeControlHoliday>().AsNoTracking().Where(x => x.Date >= from && x.Date <= to)
+            .Select(x => new TimeHoliday(x.Date, x.Name, x.Type, x.CountsAsHoliday)).ToListAsync(cancellationToken);
         var people = await db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId)
             .OrderBy(x => x.DisplayName).ThenBy(x => x.Id)
-            .Select(x => new { x.Id, x.DisplayName, x.MondayIdentityId, x.VrMaisIdentityId })
             .ToListAsync(cancellationToken);
         var identityIds = people.SelectMany(x => new[] { x.MondayIdentityId, x.VrMaisIdentityId }).ToArray();
         var records = await db.WorkforceTimeRecords.AsNoTracking()
@@ -28,11 +29,12 @@ public sealed class HoursSummaryService(AppDbContext db)
         var summaries = people.Select(person =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, tolerance,
-                byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]));
-            return new HoursPersonResponse(person.Id, person.DisplayName, HoursTotals.Sum(days), days);
+            var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
+                byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]),
+                EmploymentTypeResolver.Resolve(person), holidays, settings.Rules());
+            return new HoursPersonResponse(person.Id, person.DisplayName, HoursTotals.Sum(days, settings.LimiteIndice), days);
         }).ToArray();
-        return new HoursSummaryResponse(from, to, now, tolerance,
-            HoursTotals.Sum(summaries.SelectMany(x => x.Days)), summaries);
+        return new HoursSummaryResponse(from, to, now, settings.ToleranceMinutes,
+            HoursTotals.Sum(summaries.SelectMany(x => x.Days), settings.LimiteIndice), summaries);
     }
 }

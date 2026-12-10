@@ -19,11 +19,10 @@ public sealed class TimeNotificationScheduler(AppDbContext db, IClock clock)
         var organizations = await db.Organizations.AsNoTracking().Where(x => x.Status == OrganizationStatus.Active &&
             db.WorkforcePeople.Any(p => p.OrganizationId == x.Id && p.UserId != null)).Select(x => x.Id).ToArrayAsync(cancellationToken);
         // Compute due slots once. Enabling/changing settings never replays earlier slots.
-        // The report has no popup and runs every civil day, including weekends.
-        var dueSlots = new List<(string Key, TimeNotificationSchedule? Schedule, DateTimeOffset At)>
-        {
-            ($"report:{today:yyyy-MM-dd}", null, midnight)
-        };
+        // Reports and automatic notices only cover business days.
+        var dueSlots = new List<(string Key, TimeNotificationSchedule? Schedule, DateTimeOffset At)>();
+        if (today.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            dueSlots.Add(($"report:{today:yyyy-MM-dd}", null, midnight));
         foreach (var schedule in schedules)
         {
             var due = midnight.Add(schedule.LocalTime.ToTimeSpan());
