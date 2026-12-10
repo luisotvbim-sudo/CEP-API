@@ -21,6 +21,14 @@ O painel usa histórico já importado, como o painel de limites; a prévia e o e
 
 `GET /api/v1/me/notifications` inclui `affectedDates` para navegação no app e na web. `POST /api/v1/me/notifications/read-all` retorna 204 e marca como lidas apenas as notificações não lidas da conta autenticada. Recebimento e leitura continuam separados. A rota manual anterior permanece para clientes existentes, mas seu processamento também só cria avisos com problema. `GET .../preview` anterior mostra apenas a contagem de elegíveis, sem prévia de texto; T8 deve usar as rotas `panel-*`.
 
+## Ajustes T17
+
+`panel-send` retorna `status: completed` junto com `recipientCount`, a quantidade de avisos gravados na transação. Com os mesmos dados no mesmo instante, coincide com `panel-preview.recipientCount`. O envio pelo painel não passa por fila. Na rota manual antiga, HTTP 202 significa `pending`; `recipientCount` começa em zero e reflete avisos efetivos após o worker concluir. A tela deve usar a prévia para mostrar elegíveis enquanto aguarda e o status do histórico para mostrar "Na fila" ou "Concluído".
+
+`GET /api/v1/organization/time-control/notification-dispatches` acrescenta `recipients` a cada item. Cada destinatário notificado traz `personId`, `userId`, `name`, `from`, `to`, `days`, texto final em `message`, e `createdAt`, `deliveredAt` e `readAt` quando aplicáveis. Lista vazia significa que ainda não há avisos gravados ou que o envio não produziu aviso; `recipientCount` mede os avisos efetivos. A autorização organizacional permanece na rota. Leitura não encerra ocorrência.
+
+Feriados com `countsAsHoliday=true` e fins de semana são omitidos do detalhe, resumo e histórico bruto de CLT e PJ. A migration `AddDecember2026BhHoliday` acrescenta 08/12/2026, que faltava no seed da API embora já constasse no simulador. `GET /api/v1/time-control/holidays?from&to` permite leitura autenticada para todos os perfis, com datas inclusivas e até 366 dias; escrita continua administrativa. Aplicar a migration com backup validado e janela revisada antes de publicar a API; rollback de imagem não desfaz o dado.
+
 ## Publicação
 
 Aplicar a migration explicitamente com backup validado antes da API. A migration preserva horários editados e desativa apenas a agenda padrão antiga de 11h50; o worker ignora agendas `Lunch` antigas. Publicar o Front T8 alinhado ao OpenAPI, inclusive a allowlist nativa. Build/testes locais não comprovam cobertura das fontes, envio automático em produção nem entrega ao desktop.

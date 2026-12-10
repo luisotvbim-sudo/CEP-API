@@ -47,7 +47,7 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
             x.OrganizationId == scopedOrganizationId && x.DeduplicationKey == key, cancellationToken);
         if (existing is not null)
             return existing.RequestHash == hash
-                ? Ok(new PanelNoticeSendResponse(existing.Id, existing.RecipientCount))
+                ? Ok(new PanelNoticeSendResponse(existing.Id, existing.RecipientCount, existing.Status))
                 : ApiProblem(409, "Request identifier already used.", "notification_request_conflict");
         if (!await IsNoticeDay(cancellationToken))
             return ApiProblem(400, "Notifications are not sent on weekends or holidays.", "notification_non_working_day");
@@ -89,7 +89,7 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
             details: new { dispatch.Id, request.Type, request.From, request.To, request.PersonId, request.Criterion,
                 dispatch.RecipientCount }, cancellationToken: cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Ok(new PanelNoticeSendResponse(dispatch.Id, candidates.Count));
+        return Ok(new PanelNoticeSendResponse(dispatch.Id, dispatch.RecipientCount, dispatch.Status));
     }
 
     private ObjectResult? ValidatePanel(PanelNotificationRequest request)
@@ -176,7 +176,24 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
         var query = db.Set<TimeNotificationDispatch>().AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId && !x.ReportOnly);
         var count = await query.LongCountAsync(cancellationToken);
         var items = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Page(page, pageSize).ToListAsync(cancellationToken);
-        return Ok(new PagedResponse<TimeDispatchResponse>(items.Select(ToResponse).ToArray(), page, pageSize, count));
+        var ids = items.Select(x => x.Id).ToArray();
+        var notifications = await db.Set<TimeNotification>().AsNoTracking().Include(x => x.Report)
+            .Where(x => x.OrganizationId == scopedOrganizationId && ids.Contains(x.Report.DispatchId))
+            .ToListAsync(cancellationToken);
+        var recipients = notifications.GroupBy(x => x.Report.DispatchId).ToDictionary(x => x.Key,
+            x => (IReadOnlyList<TimeDispatchRecipientResponse>)x.OrderBy(n => n.Report.DisplayName)
+                .ThenBy(n => n.Id).Select(n =>
+                {
+                    var analysis = TimeAnalysisJson.Read(n.Report.AnalysisJson);
+                    return new TimeDispatchRecipientResponse(n.Report.WorkforcePersonId, n.UserId,
+                        n.Report.DisplayName, analysis.From, analysis.To,
+                        analysis.Days.Select(d => d.Day).ToArray(), n.Message, n.CreatedAt,
+                        n.DeliveredAt, n.ReadAt);
+                }).ToArray());
+        return Ok(new PagedResponse<TimeDispatchResponse>(items.Select(x => ToResponse(x) with
+        {
+            Recipients = recipients.GetValueOrDefault(x.Id, [])
+        }).ToArray(), page, pageSize, count));
     }
 
     private static bool ValidPeriod(AnalysisPeriod period) => period is AnalysisPeriod.Daily or AnalysisPeriod.Weekly or AnalysisPeriod.Sprint;

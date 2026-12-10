@@ -70,7 +70,7 @@ public static class TimeAnalysisEngine
         bool useStoredToday)
     {
         rules = (rules ?? new(toleranceMinutes)) with { ToleranceMinutes = toleranceMinutes };
-        var selected = dates.Where(IsWeekday).Where(day => employmentType == EmploymentType.Pj ||
+        var selected = dates.Where(IsWeekday).Where(day =>
             !(holidays?.Any(h => h.Date == day && h.CountsAsHoliday) ?? false)).ToArray();
         var observed = selected.TakeWhile(day => day <= today).ToArray();
         // Legacy imported history can contain future-dated records. Keep those days visible as unknown.
@@ -134,7 +134,7 @@ public static class TimeAnalysisEngine
         var today = LocalDate(cutoff);
         ValidateRange(from, to, today);
         rules = (rules ?? new(toleranceMinutes)) with { ToleranceMinutes = toleranceMinutes };
-        var dates = DatesInRange(from, to).Where(IsWeekday).Where(day => employmentType == EmploymentType.Pj ||
+        var dates = DatesInRange(from, to).Where(IsWeekday).Where(day =>
             !(holidays?.Any(h => h.Date == day && h.CountsAsHoliday) ?? false));
         var days = AnalyzeDays(dates, cutoff, today, rules, records, sourcesComplete, employmentType);
         return Aggregate(from, to, cutoff, rules, days);

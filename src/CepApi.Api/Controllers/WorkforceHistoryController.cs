@@ -73,6 +73,7 @@ public sealed class WorkforceHistoryController(
                 .OrderBy(x => x.WorkDate).ThenBy(x => x.Source).ThenBy(x => x.StartedAt)
                 .ToArray();
             var personRecords = allRecords.Where(x => x.WorkDate.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                .Where(x => !holidays.Any(h => h.Date == x.WorkDate && h.CountsAsHoliday))
                 .Where(x => source is null || x.Source == source).Select(ToResponse).ToArray();
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to,
                 now, settings.ToleranceMinutes, allRecords, EmploymentTypeResolver.Resolve(person), holidays, settings.Rules());

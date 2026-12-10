@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Project = 'cep-local',
     [int]$HttpsPort = 18080,
     [int]$MailpitPort = 18025,
@@ -100,7 +100,7 @@ function Api([string]$method, [string]$path, $body = $null, [string]$token = '',
     if ($null -ne $body) {
         $bodyPath = Join-Path $secrets 'request.tmp'
         [IO.File]::WriteAllText($bodyPath, ($body | ConvertTo-Json -Depth 10 -Compress), (New-Object Text.UTF8Encoding($false)))
-        $args += @('-H','Content-Type: application/json','--data-binary',"@$bodyPath")
+        $args += @('-H','Content-Type: application/json; charset=utf-8','--data-binary',"@$bodyPath")
     }
     $status = & curl.exe @args "$url$path"
     if ($LASTEXITCODE -ne 0 -or ([int]$status -ge 400 -and -not ($allowBadRequest -and [int]$status -eq 400))) {
@@ -184,7 +184,7 @@ try {
     }
     $orgLogin = Api 'POST' '/api/v1/auth/web/login' @{ email = $orgAdminEmail; password = $orgAdminPassword }
     if (-not $orgLogin.Data.accessToken) { throw 'ADM da organização não conseguiu autenticar.' }
-    $roster = (Get-Content (Join-Path $root 'tools/fake-sources/scenarios.json') -Raw | ConvertFrom-Json).people
+    $roster = (Get-Content (Join-Path $root 'tools/fake-sources/scenarios.json') -Raw -Encoding UTF8 | ConvertFrom-Json).people
     $mapped = (Api 'GET' "/api/v1/organization/time-control/people?organizationId=$organizationId&pageSize=100" $null $token).Data
     $cltCreated = 0
     foreach ($person in $roster | Where-Object kind -eq 'CLT') {

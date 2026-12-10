@@ -1,6 +1,8 @@
 """Validate the deterministic sample without starting the HTTPS server."""
 from collections import Counter
 from datetime import datetime, timedelta
+import io
+import json
 
 import server
 
@@ -8,6 +10,16 @@ scenario = server.people()
 roster, seed = scenario["people"], scenario["seed"]
 days = server.weekdays()
 assert len(roster) == 45
+assert next(p for p in roster if p["id"] == "1043")["name"] == "André Luiz Peixoto"
+handler = object.__new__(server.Handler)
+handler.wfile = io.BytesIO()
+headers = {}
+handler.send_response = lambda code: headers.update(status=code)
+handler.send_header = lambda key, value: headers.update({key: value})
+handler.end_headers = lambda: None
+handler.respond(200, {"name": "André Luiz Peixoto"})
+assert headers["Content-Type"] == "application/json; charset=utf-8"
+assert json.loads(handler.wfile.getvalue().decode("utf-8"))["name"] == "André Luiz Peixoto"
 assert Counter(p["kind"] for p in roster) == {"CLT": 38, "PJ": 7}
 assert len(days) in (90, 91)
 assert all(day.weekday() < 5 and day not in server.HOLIDAYS for day in days)

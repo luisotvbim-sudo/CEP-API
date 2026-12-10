@@ -17,7 +17,13 @@ public sealed record TimeScheduleRequest(TimeOnly LocalTime, [Required, MaxLengt
 public sealed record TimeScheduleResponse(Guid Id, TimeOnly LocalTime, string Message, NotificationScheduleKind Kind, bool IsEnabled, Guid Version);
 public sealed record SendTimeNotificationRequest(Guid RequestId, Guid? UserId, [Required, MaxLength(2000)] string Message, AnalysisPeriod Period);
 public sealed record ReceiveTimeNotificationsRequest([Required, MinLength(1), MaxLength(100)] Guid[] Ids);
-public sealed record TimeDispatchResponse(Guid Id, NotificationDispatchStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int RecipientCount, string? ErrorCode, AnalysisPeriod Period, string Message, Guid? UserId);
+public sealed record TimeDispatchResponse(Guid Id, NotificationDispatchStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int RecipientCount, string? ErrorCode, AnalysisPeriod Period, string Message, Guid? UserId)
+{
+    public IReadOnlyList<TimeDispatchRecipientResponse> Recipients { get; init; } = [];
+}
+public sealed record TimeDispatchRecipientResponse(Guid PersonId, Guid UserId, string Name,
+    DateOnly From, DateOnly To, IReadOnlyList<DateOnly> Days, string Message,
+    DateTimeOffset CreatedAt, DateTimeOffset? DeliveredAt, DateTimeOffset? ReadAt);
 public sealed record TimeNotificationResponse(Guid Id, string Message, DateTimeOffset CreatedAt, DateTimeOffset? ReadAt, DateTimeOffset? DeliveredAt, TimeAnalysisResponse Analysis)
 {
     public IReadOnlyList<DateOnly> AffectedDates { get; init; } = [];
@@ -30,7 +36,7 @@ public sealed record PanelNoticePreviewItem(Guid PersonId, Guid UserId, string N
     string Message, IReadOnlyList<DateOnly> Dates);
 public sealed record PanelNoticePreviewResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff,
     int RecipientCount, IReadOnlyList<PanelNoticePreviewItem> Recipients);
-public sealed record PanelNoticeSendResponse(Guid DispatchId, int RecipientCount);
+public sealed record PanelNoticeSendResponse(Guid DispatchId, int RecipientCount, NotificationDispatchStatus Status);
 public sealed record TimeAnalysisSourceResponse(ExternalWorkforceSource Source, string Status, string? ErrorCode, DateTimeOffset ObservedAt);
 public sealed record TimeAnalysisResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff, int ToleranceMinutes,
     IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds, long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues,
