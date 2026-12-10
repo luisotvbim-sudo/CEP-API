@@ -20,6 +20,10 @@ public sealed record ReceiveTimeNotificationsRequest([Required, MinLength(1), Ma
 public sealed record TimeDispatchResponse(Guid Id, NotificationDispatchStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int RecipientCount, string? ErrorCode, AnalysisPeriod Period, string Message, Guid? UserId)
 {
     public IReadOnlyList<TimeDispatchRecipientResponse> Recipients { get; init; } = [];
+    public Guid? PanelPersonId { get; init; }
+    public string? PanelCriterion { get; init; }
+    public DateOnly? PanelFrom { get; init; }
+    public DateOnly? PanelTo { get; init; }
 }
 public sealed record TimeDispatchRecipientResponse(Guid PersonId, Guid UserId, string Name,
     DateOnly From, DateOnly To, IReadOnlyList<DateOnly> Days, string Message,
@@ -40,7 +44,13 @@ public sealed record PanelNoticePreviewResponse(DateOnly From, DateOnly To, Date
     int RecipientCount, IReadOnlyList<PanelNoticePreviewItem> Recipients,
     int ExcludedCount, IReadOnlyList<PanelNoticeExcludedItem> Excluded);
 public sealed record PanelNoticeSendResponse(Guid DispatchId, int RecipientCount, NotificationDispatchStatus Status,
-    int ExcludedCount, IReadOnlyList<PanelNoticeExcludedItem> Excluded);
+    int ExcludedCount, IReadOnlyList<PanelNoticeExcludedItem> Excluded)
+{
+    public IReadOnlyList<string> RecipientNames { get; init; } = [];
+    public string? Criterion { get; init; }
+    public DateOnly? From { get; init; }
+    public DateOnly? To { get; init; }
+}
 public sealed record TimeAnalysisSourceResponse(ExternalWorkforceSource Source, string Status, string? ErrorCode, DateTimeOffset ObservedAt);
 public sealed record TimeAnalysisResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff, int ToleranceMinutes,
     IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds, long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues,

@@ -52,7 +52,7 @@ public sealed class WorkforceHistoryController(
         var personIds = people.Select(x => x.Id).ToArray();
         var coverage = await db.WorkforceSyncPersonCoverages.AsNoTracking()
             .Where(x => x.OrganizationId == scopedOrganizationId && personIds.Contains(x.WorkforcePersonId) &&
-                x.CoverageFrom <= from && x.CoverageTo >= to)
+                x.CoverageFrom <= to && x.CoverageTo >= from)
             .ToListAsync(cancellationToken);
         var identityIds = people.SelectMany(x => new Guid?[] { x.MondayIdentityId, x.VrMaisIdentityId })
             .OfType<Guid>().ToArray();
@@ -76,10 +76,13 @@ public sealed class WorkforceHistoryController(
                 .Where(x => !holidays.Any(h => h.Date == x.WorkDate && h.CountsAsHoliday))
                 .Where(x => source is null || x.Source == source).Select(ToResponse).ToArray();
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to,
-                now, settings.ToleranceMinutes, allRecords, EmploymentTypeResolver.Resolve(person), holidays, settings.Rules());
-            var mondayAt = coverage.Where(x => x.WorkforcePersonId == person.Id && x.Source == ExternalWorkforceSource.Monday)
+                now, settings.ToleranceMinutes, allRecords, EmploymentTypeResolver.Resolve(person), holidays, settings.Rules(),
+                vrCovered: day => coverage.Any(x => x.WorkforcePersonId == person.Id &&
+                    x.Source == ExternalWorkforceSource.VrMais && x.CoverageFrom <= day && x.CoverageTo >= day));
+            var completeCoverage = coverage.Where(x => x.CoverageFrom <= from && x.CoverageTo >= to);
+            var mondayAt = completeCoverage.Where(x => x.WorkforcePersonId == person.Id && x.Source == ExternalWorkforceSource.Monday)
                 .Select(x => (DateTimeOffset?)x.CompletedAt).Max();
-            var vrAt = coverage.Where(x => x.WorkforcePersonId == person.Id && x.Source == ExternalWorkforceSource.VrMais)
+            var vrAt = completeCoverage.Where(x => x.WorkforcePersonId == person.Id && x.Source == ExternalWorkforceSource.VrMais)
                 .Select(x => (DateTimeOffset?)x.CompletedAt).Max();
             var updatedAt = person.EmploymentType == EmploymentType.Pj ? mondayAt :
                 mondayAt is null || vrAt is null ? null : mondayAt < vrAt ? mondayAt : vrAt;

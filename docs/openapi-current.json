@@ -4603,6 +4603,27 @@
               "$ref": "#/components/schemas/PanelNoticeExcludedItem"
             },
             "nullable": true
+          },
+          "recipientNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "criterion": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -5413,6 +5434,25 @@
             "items": {
               "$ref": "#/components/schemas/TimeDispatchRecipientResponse"
             },
+            "nullable": true
+          },
+          "panelPersonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "panelCriterion": {
+            "type": "string",
+            "nullable": true
+          },
+          "panelFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "panelTo": {
+            "type": "string",
+            "format": "date",
             "nullable": true
           }
         },

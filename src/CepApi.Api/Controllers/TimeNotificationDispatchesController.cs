@@ -41,8 +41,7 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
         if (request.RequestId == Guid.Empty) return ApiProblem(400, "RequestId is required.", "invalid_request_id");
         var scopedOrganizationId = ScopedOrganizationId;
         var key = $"manual:{CurrentUserId}:{request.RequestId}";
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-            request.PersonId.HasValue ? request with { Criterion = null } : request))));
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request))));
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({scopedOrganizationId.ToString()}, 371))", cancellationToken);
         var existing = await db.Set<TimeNotificationDispatch>().SingleOrDefaultAsync(x =>
@@ -52,8 +51,12 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
             if (existing.RequestHash != hash)
                 return ApiProblem(409, "Request identifier already used.", "notification_request_conflict");
             var excluded = JsonSerializer.Deserialize<PanelNoticeExcludedItem[]>(existing.ExcludedJson) ?? [];
+            var names = await db.Set<TimeAnalysisReport>().AsNoTracking().Where(x => x.DispatchId == existing.Id)
+                .OrderBy(x => x.DisplayName).Select(x => x.DisplayName).ToArrayAsync(cancellationToken);
             return Ok(new PanelNoticeSendResponse(existing.Id, existing.RecipientCount, existing.Status,
-                excluded.Length, excluded));
+                excluded.Length, excluded)
+            { RecipientNames = names, Criterion = existing.PanelCriterion,
+                From = request.From, To = request.To });
         }
         if (!await IsNoticeDay(cancellationToken))
             return ApiProblem(400, "Notifications are not sent on weekends or holidays.", "notification_non_working_day");
@@ -73,7 +76,8 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
             Period = AnalysisPeriod.Custom, Status = NotificationDispatchStatus.Completed,
             CreatedAt = now, CompletedAt = now, ToleranceMinutes = settings.ToleranceMinutes,
             SettingsVersion = settings.Version, RecipientCount = selection.Recipients.Count,
-            ExcludedJson = JsonSerializer.Serialize(selection.Excluded)
+            ExcludedJson = JsonSerializer.Serialize(selection.Excluded),
+            PanelPersonId = request.PersonId, PanelCriterion = request.Criterion
         };
         db.Add(dispatch);
         foreach (var candidate in selection.Recipients)
@@ -97,7 +101,9 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
                 dispatch.RecipientCount, excludedCount = selection.Excluded.Count }, cancellationToken: cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Ok(new PanelNoticeSendResponse(dispatch.Id, dispatch.RecipientCount, dispatch.Status,
-            selection.Excluded.Count, selection.Excluded));
+            selection.Excluded.Count, selection.Excluded)
+        { RecipientNames = selection.Recipients.Select(x => x.Name).ToArray(),
+            Criterion = request.Criterion, From = request.From, To = request.To });
     }
 
     private ObjectResult? ValidatePanel(PanelNotificationRequest request)
@@ -108,6 +114,8 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
             return ApiProblem(400, "Invalid panel period or type.", "invalid_panel_notification_period");
         if (request.PersonId is null && request.Criterion is not ("saldo" or "divergencia"))
             return ApiProblem(400, "Choose saldo or divergencia.", "invalid_panel_notification_criterion");
+        if (request.PersonId is not null && request.Criterion is not (null or "saldo" or "divergencia"))
+            return ApiProblem(400, "Invalid panel criterion.", "invalid_panel_notification_criterion");
         return null;
     }
 
@@ -198,10 +206,15 @@ public sealed class TimeNotificationDispatchesController(AppDbContext db, IClock
                 }).ToArray());
         return Ok(new PagedResponse<TimeDispatchResponse>(items.Select(x => ToResponse(x) with
         {
-            Recipients = recipients.GetValueOrDefault(x.Id, [])
+            Recipients = recipients.GetValueOrDefault(x.Id, []),
+            PanelFrom = x.PanelPersonId.HasValue || x.PanelCriterion is not null
+                ? recipients.GetValueOrDefault(x.Id, []).FirstOrDefault()?.From : null,
+            PanelTo = x.PanelPersonId.HasValue || x.PanelCriterion is not null
+                ? recipients.GetValueOrDefault(x.Id, []).FirstOrDefault()?.To : null
         }).ToArray(), page, pageSize, count));
     }
 
     private static bool ValidPeriod(AnalysisPeriod period) => period is AnalysisPeriod.Daily or AnalysisPeriod.Weekly or AnalysisPeriod.Sprint;
-    private static TimeDispatchResponse ToResponse(TimeNotificationDispatch d) => new(d.Id, d.Status, d.CreatedAt, d.CompletedAt, d.RecipientCount, d.ErrorCode, d.Period, d.Message, d.UserId);
+    private static TimeDispatchResponse ToResponse(TimeNotificationDispatch d) => new(d.Id, d.Status, d.CreatedAt, d.CompletedAt, d.RecipientCount, d.ErrorCode, d.Period, d.Message, d.UserId)
+    { PanelPersonId = d.PanelPersonId, PanelCriterion = d.PanelCriterion };
 }

@@ -653,6 +653,13 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PanelCriterion")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid?>("PanelPersonId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Period")
                         .IsRequired()
                         .HasMaxLength(30)

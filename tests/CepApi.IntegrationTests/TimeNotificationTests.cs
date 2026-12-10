@@ -50,6 +50,9 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         await Associate(outsider);
         using var client = await Client(admin);
         var request = new SendTimeNotificationRequest(Guid.NewGuid(), null, "Confira suas horas", AnalysisPeriod.Sprint);
+        var preview = (await client.GetFromJsonAsync<TimeDispatchPreviewResponse>(
+            DispatchRoute + "/preview?period=sprint", SecurityFixture.Json, Ct))!;
+        Assert.Equal(1, preview.RecipientCount);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(DispatchRoute, request with { UserId = outsider.Id }, SecurityFixture.Json, Ct)).StatusCode);
         var first = await client.PostAsJsonAsync(DispatchRoute, request, SecurityFixture.Json, Ct);
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
@@ -88,7 +91,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
-    public async Task Processor_persists_clean_report_without_notification_and_retries_do_not_duplicate()
+    public async Task Processor_delivers_explicit_manual_message_even_without_analysis_problem()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         var person = await Associate(admin);
@@ -113,10 +116,10 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         await processor.TickAsync(Ct);
         await processor.TickAsync(Ct);
         Assert.Equal(NotificationDispatchStatus.Completed, dispatch.Status);
-        Assert.Equal(0, dispatch.RecipientCount);
+        Assert.Equal(1, dispatch.RecipientCount);
         var report = Assert.Single(await db.Set<TimeAnalysisReport>().Where(x => x.DispatchId == dispatch.Id).ToListAsync(Ct));
         Assert.Equal(person.Id, report.WorkforcePersonId);
-        Assert.Equal(0, await db.Set<TimeNotification>().CountAsync(x => x.ReportId == report.Id, Ct));
+        Assert.Equal("Lunch", (await db.Set<TimeNotification>().SingleAsync(x => x.ReportId == report.Id, Ct)).Message);
         var analysis = System.Text.Json.JsonSerializer.Deserialize<TimeAnalysisResponse>(report.AnalysisJson, SecurityFixture.Json)!;
         Assert.Equal(0L, analysis.DeltaSeconds);
         Assert.Equal(13800L, analysis.VrSeconds);
@@ -237,7 +240,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
-    public async Task Source_failure_keeps_report_without_notification()
+    public async Task Manual_message_is_delivered_even_when_analysis_source_fails()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         await Associate(admin);
@@ -265,7 +268,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         var result = System.Text.Json.JsonSerializer.Deserialize<TimeAnalysisResponse>(report.AnalysisJson, SecurityFixture.Json)!;
         Assert.Null(result.DeltaSeconds);
         Assert.Contains(result.Sources, x => x.Source == ExternalWorkforceSource.Monday && x.Status == "incomplete");
-        Assert.False(await db.Set<TimeNotification>().AnyAsync(x => x.ReportId == report.Id, Ct));
+        Assert.Equal("Conferência", (await db.Set<TimeNotification>().SingleAsync(x => x.ReportId == report.Id, Ct)).Message);
     }
 
     [Theory]
@@ -525,6 +528,55 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task Individual_panel_send_returns_and_records_name_criterion_and_day()
+    {
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var person = await Associate(member);
+        var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow).AddDays(-1);
+        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || day == new DateOnly(2026, 12, 8))
+            day = day.AddDays(-1);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var start = TimeAnalysisEngine.StartOfDay(day).AddHours(8);
+            db.Add(new WorkforceTimeRecord
+            {
+                OrganizationId = person.OrganizationId, ExternalIdentityId = person.MondayIdentityId,
+                Source = ExternalWorkforceSource.Monday, ExternalKey = Guid.NewGuid().ToString("N"),
+                WorkDate = day, StartedAt = start, EndedAt = start.AddHours(6),
+                DurationSeconds = 21600, State = "closed"
+            });
+            db.Add(new WorkforceTimeRecord
+            {
+                OrganizationId = person.OrganizationId, ExternalIdentityId = person.VrMaisIdentityId!.Value,
+                Source = ExternalWorkforceSource.VrMais, ExternalKey = Guid.NewGuid().ToString("N"),
+                WorkDate = day, DurationSeconds = 28800, State = "reported"
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+        using var client = await Client(admin);
+        var request = new PanelNotificationRequest(Guid.NewGuid(), EmploymentType.Clt,
+            day, day, person.Id, "saldo", null);
+        var preview = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview", request,
+            SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(1, preview.RecipientCount);
+        var sent = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request,
+            SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(1, sent.RecipientCount);
+        Assert.Equal(new[] { member.DisplayName }, sent.RecipientNames);
+        Assert.Equal("saldo", sent.Criterion);
+        Assert.Equal((day, day), (sent.From, sent.To));
+        var history = (await client.GetFromJsonAsync<PagedResponse<TimeDispatchResponse>>(
+            DispatchRoute, SecurityFixture.Json, Ct))!;
+        var item = Assert.Single(history.Items, x => x.Id == sent.DispatchId);
+        Assert.Equal(person.Id, item.PanelPersonId);
+        Assert.Equal("saldo", item.PanelCriterion);
+        Assert.Equal((day, day), (item.PanelFrom, item.PanelTo));
+        Assert.Equal(member.DisplayName, Assert.Single(item.Recipients).Name);
+    }
+
+    [Fact]
     public async Task Panel_preview_does_not_send_and_send_recalculates_current_index()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
@@ -615,6 +667,15 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
             SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(1, currentPreview.RecipientCount);
         Assert.Equal(firstPerson.Id, Assert.Single(currentPreview.Recipients).PersonId);
+        var inside = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview",
+            request with { PersonId = secondPerson.Id, Criterion = "saldo" }, SecurityFixture.Json, Ct))
+            .Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(0, inside.RecipientCount);
+        Assert.Equal("dentro_do_indice", Assert.Single(inside.Excluded).Reason);
+        var noProblem = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview",
+            request with { PersonId = secondPerson.Id, Criterion = null }, SecurityFixture.Json, Ct))
+            .Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal("dentro_do_indice", Assert.Single(noProblem.Excluded).Reason);
         var sent = await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request, SecurityFixture.Json, Ct);
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var response = (await sent.Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
@@ -622,6 +683,9 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         Assert.Equal(currentPreview.ExcludedCount, response.ExcludedCount);
         Assert.Equal(currentPreview.Excluded, response.Excluded);
         Assert.Equal(NotificationDispatchStatus.Completed, response.Status);
+        Assert.Equal(new[] { "André Luiz" }, response.RecipientNames);
+        Assert.Equal("divergencia", response.Criterion);
+        Assert.Equal((day, day), (response.From, response.To));
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -640,6 +704,8 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         var dispatch = Assert.Single(history.Items, x => x.Id == response.DispatchId);
         Assert.Equal(1, dispatch.RecipientCount);
         Assert.Equal(NotificationDispatchStatus.Completed, dispatch.Status);
+        Assert.Equal("divergencia", dispatch.PanelCriterion);
+        Assert.Equal((day, day), (dispatch.PanelFrom, dispatch.PanelTo));
         var recipient = Assert.Single(dispatch.Recipients);
         Assert.Equal("André Luiz", recipient.Name);
         Assert.Equal((day, day), (recipient.From, recipient.To));

@@ -100,12 +100,17 @@ def monday_items(person, day, seed):
     remaining = minutes
     start = datetime.combine(day, time(8, 45), TZ) + timedelta(minutes=draw(seed, person, day, "start", 31))
     items = []
+    current = datetime.now(TZ)
     for n in range(count):
         duration = remaining if n == count - 1 else max(20, minutes * weights[n] // sum(weights))
         remaining -= duration
         if start.hour < 13 and (start + timedelta(minutes=duration)).hour >= 13:
             start = max(start, datetime.combine(day, time(13), TZ))
         end = start + timedelta(minutes=duration)
+        if day == current.date():
+            if start >= current:
+                break
+            end = min(end, current)
         item_id = f"{person['id']}{day:%Y%m%d}{n+1}"
         items.append({
             "id": item_id, "name": PROJECTS[draw(seed, person, day, f"project:{n}", len(PROJECTS))],
@@ -120,11 +125,15 @@ def monday_items(person, day, seed):
             ]
         })
         start = end + timedelta(minutes=3 + draw(seed, person, day, f"gap:{n}", 8))
+        if day == current.date() and end >= current:
+            break
     return items
 
 
 def all_monday_items(roster, seed, selected):
-    key = (os.stat("/app/scenarios.json").st_mtime_ns, datetime.now(TZ).date(), tuple(sorted(selected)))
+    instant = datetime.now(TZ)
+    key = (os.stat("/app/scenarios.json").st_mtime_ns, instant.date(),
+           instant.hour, instant.minute, tuple(sorted(selected)))
     if key not in ITEM_CACHE:
         ITEM_CACHE.clear()
         days = weekdays()
