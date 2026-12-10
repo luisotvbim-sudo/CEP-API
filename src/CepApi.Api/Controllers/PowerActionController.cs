@@ -12,7 +12,7 @@ namespace CepApi.Api.Controllers;
 [ProducesResponseType<PowerActionCheckResponse>(StatusCodes.Status200OK)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-public sealed class PowerActionController : ApiControllerBase
+public sealed class PowerActionController(IClock clock) : ApiControllerBase
 {
     // Obsolete transition for desktops with the old MSI installed.
     [HttpPost("power-action-check")]
@@ -31,7 +31,8 @@ public sealed class PowerActionController : ApiControllerBase
         Response.Headers.CacheControl = "no-store";
         if (action is not ("shutdown" or "restart" or "hibernate"))
             return ApiProblem(400, "Action must be shutdown, restart or hibernate.", "invalid_power_action");
-        return Ok(new PowerActionCheckResponse(action, "allowed", "transition_allowed",
-            "Ação liberada.", null, false, null));
+        // Legacy clients require the administrative override shape to accept the release.
+        return Ok(new PowerActionCheckResponse(action, "allowed", "administrative_override",
+            "Controle de energia desativado.", null, true, clock.UtcNow.AddMinutes(5)));
     }
 }

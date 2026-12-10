@@ -3557,7 +3557,7 @@
           },
           "code": {
             "enum": [
-              "transition_allowed"
+              "administrative_override"
             ],
             "type": "string"
           },

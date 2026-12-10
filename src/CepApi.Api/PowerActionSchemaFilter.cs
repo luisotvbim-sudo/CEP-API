@@ -23,7 +23,7 @@ public sealed class PowerActionSchemaFilter : ISchemaFilter
             ((OpenApiSchema)schema.Properties[name]).Type = JsonSchemaType.String;
         ((OpenApiSchema)schema.Properties["decision"]).Enum = [JsonValue.Create("allowed")];
         ((OpenApiSchema)schema.Properties["code"]).Enum =
-            [JsonValue.Create("transition_allowed")];
+            [JsonValue.Create("administrative_override")];
         schema.Properties["analysis"] = new OpenApiSchema
         {
             Type = JsonSchemaType.Object | JsonSchemaType.Null,
