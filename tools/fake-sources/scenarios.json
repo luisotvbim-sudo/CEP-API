@@ -47,7 +47,9 @@
       "name": "Fabio Exemplo",
       "email": "fabio@exemplo.test",
       "kind": "CLT",
-      "profile": "falta_ponto"
+      "profile": "falta_ponto",
+      "missing_recent_punch": true,
+      "missing_punch_index": 0
     },
     {
       "id": "1007",
@@ -253,7 +255,9 @@
       "name": "Natália Barbosa",
       "email": "natalia.barbosa@exemplo.test",
       "kind": "CLT",
-      "profile": "falta_ponto"
+      "profile": "falta_ponto",
+      "missing_recent_punch": true,
+      "missing_punch_index": 3
     },
     {
       "id": "1033",
@@ -354,5 +358,6 @@
       "kind": "CLT",
       "profile": "pontual"
     }
-  ]
+  ],
+  "adjusted_recent_punches": []
 }

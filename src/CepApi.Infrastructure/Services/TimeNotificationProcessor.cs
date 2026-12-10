@@ -69,8 +69,12 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
         var currentSettings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
         var holidays = await db.Set<TimeControlHoliday>().AsNoTracking().Where(x => x.Date >= window.From && x.Date <= window.To)
             .Select(x => new TimeHoliday(x.Date, x.Name, x.Type, x.CountsAsHoliday)).ToListAsync(cancellationToken);
+        var peopleIds = people.Select(x => x.Id).ToArray();
+        var justifications = await db.PunchJustifications.AsNoTracking().Where(x =>
+            peopleIds.Contains(x.WorkforcePersonId) && x.Date >= window.From && x.Date <= window.To)
+            .ToArrayAsync(cancellationToken);
         CreateReports(dispatch, people, window, snapshots, sourceStates,
-            currentSettings.Rules() with { ToleranceMinutes = dispatch.ToleranceMinutes }, holidays);
+            currentSettings.Rules() with { ToleranceMinutes = dispatch.ToleranceMinutes }, holidays, justifications);
         dispatch.Status = NotificationDispatchStatus.Completed;
         dispatch.CompletedAt = clock.UtcNow;
         if (people.Any(person =>
@@ -84,11 +88,13 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
 
     private void CreateReports(TimeNotificationDispatch dispatch, IReadOnlyCollection<WorkforcePerson> people,
         AnalysisWindow window, Dictionary<ExternalWorkforceSource, ExternalWorkforceTimeSnapshot> snapshots,
-        List<TimeAnalysisSourceResponse> sourceStates, TimeAnalysisRules rules, IReadOnlyList<TimeHoliday> holidays)
+        List<TimeAnalysisSourceResponse> sourceStates, TimeAnalysisRules rules, IReadOnlyList<TimeHoliday> holidays,
+        IReadOnlyList<PunchJustification> justifications)
     {
         foreach (var person in people)
         {
-            var response = freshAnalysis.Analyze(person, window, dispatch.ToleranceMinutes, dispatch.SettingsVersion, snapshots, sourceStates, rules, holidays);
+            var response = freshAnalysis.Analyze(person, window, dispatch.ToleranceMinutes, dispatch.SettingsVersion, snapshots, sourceStates, rules, holidays,
+                justifications.Where(x => x.WorkforcePersonId == person.Id).ToArray());
             var analysis = response;
             var report = new TimeAnalysisReport
             {

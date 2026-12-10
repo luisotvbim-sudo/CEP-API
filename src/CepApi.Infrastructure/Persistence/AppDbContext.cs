@@ -23,6 +23,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<WorkforceSyncSourceRun> WorkforceSyncSourceRuns => Set<WorkforceSyncSourceRun>();
       public DbSet<WorkforceSyncPersonCoverage> WorkforceSyncPersonCoverages => Set<WorkforceSyncPersonCoverage>();
     public DbSet<WorkforceTimeRecord> WorkforceTimeRecords => Set<WorkforceTimeRecord>();
+    public DbSet<PunchJustification> PunchJustifications => Set<PunchJustification>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -1,5 +1,7 @@
 # Contexto atual — CEP-API
 
+**T15 (branch `feature/reestruturacao-t15`, ainda não publicada):** `GET /api/v1/me/time-control/days` reutiliza o motor T3 e o detalhe T4, com semana corrente. Justificativas de batida CLT valem por 48h; sincronização VR completa resolve `ajustada`/`naoAjustada` por janela de 30 minutos e gera aviso único no segundo caso. Painel ADM inclui contador de não ajustadas. Contrato e limites: [T15 — meu dia e justificativa](punch-justifications.md); schemas: [OpenAPI](openapi-current.json). Migration nova requer backup validado e publicação coordenada com o Front.
+
 Revisão de 10/12/2026 na branch `feature/reestruturacao`, após T1, T2, T3, T4 e T5. Esta branch ainda não representa produção. A regra aprovada está no [plano de reestruturação](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/blob/main/PLANO-REESTRUTURACAO-2026-12-10.md).
 
 CEP Horas mantém autenticação, convites, recuperação de senha, organizações, importação Monday/VR, histórico, análises e notificações. Os perfis organizacionais são ADM (`OrganizationAdmin`) e Colaborador (`User`). O ADM acessa todas as pessoas da própria organização; o Colaborador, somente a pessoa associada à própria conta. `SystemAdmin` conserva seu papel global e deve selecionar organização nas rotas organizacionais. Os grants Revit/ZWCAD e JWKS permanecem.

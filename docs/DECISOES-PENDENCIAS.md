@@ -1,5 +1,7 @@
 # Decisões e pendências — CEP-API
 
+**T15, 10/12/2026:** justificativa aprovada é uma batida CLT sem texto ou aprovação. Conta só nas 48h após criação; resolução usa batidas brutas do VR a até 30 minutos inclusive após sincronização completa do dia. Expiração sem cobertura deixa estado pendente, mas exclui a batida do cálculo. Horários ímpares/invalidos permanecem desconhecidos. Detalhes e compatibilidade em [contrato T15](punch-justifications.md). A política geral antiga de casos textuais não se aplica a esta rota.
+
 > **T3, 10/12/2026:** o plano de reestruturação prevalece sobre as regras antigas abaixo. Times, liderança, energia, PIN e telemetria estão descontinuados. Calendário, totais parciais e índice são descritos no [contexto atual](CONTEXTO-ATUAL.md). A T2 ainda precisa ser integrada para ativar PJ por pessoa.
 
 Decisões de implementação T3: `acimaSaldo` compara o saldo percentual **assinado** com o limite; `acimaDivergencia` compara a divergência não negativa. Ambos usam `>` estrito. A semana PJ só recebe comparação de 40h ± 5h quando segunda a sexta inteiras estão no intervalo; os períodos livres continuam usando 8h por dia útil. Um dia PJ sem registro recebe status `dia_morto` e também a ocorrência de limite diário, pois a diferença é −8h. O seed considera todo `facultativo` como não feriado até edição do ADM. Essas escolhas devem ser revistas na junção T2/T4 se o produto exigir outro significado para o filtro de saldo.

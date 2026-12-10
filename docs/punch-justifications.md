@@ -1,0 +1,24 @@
+# T15 — Meu dia e justificativa de ponto
+
+Esta entrega vale para a branch `feature/reestruturacao-t15`; o OpenAPI versionado define os tipos HTTP. Datas e dias úteis seguem São Paulo. O colaborador lê apenas a própria pessoa ativa. O ADM vê pessoas ativas da organização selecionada.
+
+## Rotas
+
+| Rota | Escopo | Resultado |
+|---|---|---|
+| `GET /api/v1/me/time-control/days?from=2026-12-09&to=2026-12-10` | Colaborador | Até 31 dias inclusivos, hoje por padrão, detalhe Monday/VR e resumo da semana corrente. |
+| `POST /api/v1/me/time-control/punch-justifications` | Colaborador CLT | Cria uma batida com `date` e `time` HH:mm. |
+| `GET /api/v1/me/time-control/punch-justifications` | Colaborador | Lista própria, com estado e `expiraEm`. |
+| `DELETE /api/v1/me/time-control/punch-justifications/{id}` | Autor | Remove somente pendente antes de expirar. |
+| `GET /api/v1/organization/time-control/punch-justifications?personId=...&from=...&to=...&state=naoAjustada` | ADM | Estado por pessoa/período, até 366 dias. |
+
+Exemplo fictício de criação: `{"date":"2026-12-09","time":"08:05"}`. O estado de resposta é `pendente`, `ajustada` ou `nao_ajustada` no JSON. O detalhe diário inclui `vr.details` com `time` e `justified`, além de `toleranceSeconds`; o painel inclui `naoAjustadas` por pessoa e no total. `week` no dia pessoal usa o motor T3 para somar dias da semana corrente; PJ expõe `metaSeconds: 144000` como referência semanal de 40h e CLT expõe a soma Monday/VR. `partial` sinaliza semana ainda em andamento.
+
+## Decisões e limites
+
+- A justificativa é uma batida, sem texto e sem aprovação. Somente CLT ativo pode criar, para dia útil na janela inclusiva de hoje e seis dias anteriores, máximo quatro por dia e sem horário repetido.
+- Cada pendente conta até `createdAt + 48h` (limite exclusivo). O horário entra em ordem com as batidas reais no cálculo; um conjunto ímpar ou inválido permanece desconhecido, sem inferir entrada/saída. A soma justificada é provisória e não edita o VR.
+- Após a janela, uma sincronização VR completa que cubra o dia compara as batidas brutas. Diferença de até 30 minutos inclusive gera `ajustada`; caso contrário gera `naoAjustada` e um único aviso na caixa pessoal. A justificativa deixa de contar imediatamente após as 48h, mesmo antes dessa conferência. Falha ou cobertura incompleta do VR adia o estado final.
+- O aviso é publicado pelo mecanismo persistente de notificações existente, com chave única por justificativa. Um relatório de contexto acompanha a mensagem; leitura e recebimento continuam separados.
+- `atualizadoEm` no detalhe representa o último registro importado lido, ou nulo; não certifica cobertura. A semana pode incluir dias fora do intervalo solicitado. PJ não recebe VR.
+- OpenAPI é aditivo. Front web/host nativo precisam alinhar tipos, cliente e allowlist antes da publicação conjunta. Migration `AddPunchJustifications` requer backup validado, janela de aplicação e rollback compatível; voltar a imagem não desfaz o schema.

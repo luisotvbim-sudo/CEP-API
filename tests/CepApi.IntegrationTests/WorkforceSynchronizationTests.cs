@@ -443,6 +443,50 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
 
     private static TestSource[] Sources() => [new(ExternalWorkforceSource.Monday), new(ExternalWorkforceSource.VrMais)];
 
+    [Fact]
+    public async Task Complete_vr_sync_resolves_expired_punches_and_sends_one_notice()
+    {
+        var member = await fixture.CreateUserAsync();
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var clock = new TestClock();
+        var day = TimeAnalysisEngine.LocalDate(clock.UtcNow);
+        var person = new WorkforcePerson
+        {
+            OrganizationId = member.OrganizationId!.Value, UserId = member.Id,
+            DisplayName = "Fictício", Email = member.Email!, CreatedByUserId = member.Id,
+            MondayIdentity = new() { OrganizationId = member.OrganizationId.Value,
+                Source = ExternalWorkforceSource.Monday, ExternalId = "42", DisplayName = "Fictício" },
+            VrMaisIdentity = new() { OrganizationId = member.OrganizationId.Value,
+                Source = ExternalWorkforceSource.VrMais, ExternalId = "42", DisplayName = "Fictício" }
+        };
+        db.Add(person);
+        db.PunchJustifications.AddRange(new PunchJustification
+        {
+            OrganizationId = member.OrganizationId.Value, WorkforcePersonId = person.Id,
+            UserId = member.Id, Date = day, Time = new TimeOnly(8, 0),
+            CreatedAt = clock.UtcNow.AddHours(-49), ExpiresAt = clock.UtcNow.AddHours(-1)
+        }, new PunchJustification
+        {
+            OrganizationId = member.OrganizationId.Value, WorkforcePersonId = person.Id,
+            UserId = member.Id, Date = day, Time = new TimeOnly(12, 0),
+            CreatedAt = clock.UtcNow.AddHours(-49), ExpiresAt = clock.UtcNow.AddHours(-1)
+        });
+        await db.SaveChangesAsync(Ct);
+        var sources = Sources();
+        sources[1].DetailsJson = "{\"timeCards\":[\"08:30:00\",\"17:00:00\"]}";
+        var service = Service(db, clock, sources);
+        await service.SynchronizeAsync(member.OrganizationId.Value, member.Id, true, null, Ct);
+        db.ChangeTracker.Clear();
+        var items = await db.PunchJustifications.Where(x => x.WorkforcePersonId == person.Id)
+            .OrderBy(x => x.Time).ToArrayAsync(Ct);
+        Assert.Equal(PunchJustificationState.Ajustada, items[0].State);
+        Assert.Equal(PunchJustificationState.NaoAjustada, items[1].State);
+        Assert.Equal(1, await db.Set<TimeNotification>().CountAsync(x => x.UserId == member.Id, Ct));
+        await service.SynchronizeAsync(member.OrganizationId.Value, member.Id, true, null, Ct);
+        Assert.Equal(1, await db.Set<TimeNotification>().CountAsync(x => x.UserId == member.Id, Ct));
+    }
+
     private sealed class TestClock : IClock
     {
         public DateTimeOffset UtcNow { get; set; } = new(2026, 9, 30, 12, 0, 0, TimeSpan.Zero);
@@ -458,6 +502,7 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         public bool TimeFails { get; set; }
         public bool EmitRecords { get; set; } = true;
         public string Title { get; set; } = "Original activity";
+        public string? DetailsJson { get; set; }
         public int TimeFetchCount { get; private set; }
         public Func<CancellationToken, Task>? WaitForTime { get; set; }
         public Func<CancellationToken, Task>? WaitForDirectory { get; set; }
@@ -479,7 +524,7 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
             return new ExternalWorkforceTimeSnapshot(from, to, EmitRecords
                     ? ids.Select(id => new ExternalWorkforceTimeRecordSnapshot(id, $"record:{id}", to,
                         TimeAnalysisEngine.StartOfDay(to).AddHours(9), TimeAnalysisEngine.StartOfDay(to).AddHours(10),
-                        3600, "closed", Title, null, null)).ToArray() : [], TimeComplete);
+                        3600, "closed", Title, null, DetailsJson)).ToArray() : [], TimeComplete);
         }
     }
 }
