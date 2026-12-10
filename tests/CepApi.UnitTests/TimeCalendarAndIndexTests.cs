@@ -31,11 +31,11 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
-    public void Imported_empty_clt_day_is_rest_except_while_today_is_open()
+    public void Imported_empty_clt_day_requires_vr_coverage_including_today()
     {
         var yesterday = new DateOnly(2026, 9, 30);
         var closed = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(yesterday, yesterday,
-            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true));
+            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true, vrCovered: _ => true));
         Assert.Equal("folga", closed.Status);
         Assert.False(closed.Counted);
         Assert.Empty(closed.Issues);
@@ -48,11 +48,15 @@ public sealed class TimeCalendarAndIndexTests
 
         var today = new DateOnly(2026, 10, 1);
         var open = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today,
-            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true));
+            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true, vrCovered: _ => true));
         Assert.True(open.Partial);
-        Assert.Equal("incomplete", open.Status);
-        Assert.Equal(0, TimeAnalysisEngine.Aggregate(today, today, Cutoff,
+        Assert.Equal("folga", open.Status);
+        Assert.Equal(1, TimeAnalysisEngine.Aggregate(today, today, Cutoff,
             new TimeAnalysisRules(), [open]).Folgas);
+        var uncovered = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today,
+            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true));
+        Assert.Equal("incomplete", uncovered.Status);
+        Assert.Null(uncovered.VrSeconds);
 
         var pj = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(yesterday, yesterday,
             Cutoff, 30, [], EmploymentType.Pj));

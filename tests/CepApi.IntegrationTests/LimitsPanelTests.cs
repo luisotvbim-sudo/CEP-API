@@ -130,6 +130,31 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         var personal = (await memberClient.GetFromJsonAsync<PersonalTimeDaysResponse>(
             $"/api/v1/me/time-control/days?{range}", SecurityFixture.Json, ct))!;
         Assert.Equal("folga", Assert.Single(personal.Days).Status);
+
+        var today = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
+        if (today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || today == new DateOnly(2026, 12, 8))
+            return;
+        var todayRange = $"from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}";
+        var beforeCoverage = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            $"/api/v1/organization/time-control/limits-panel/{personId}/days?{todayRange}", SecurityFixture.Json, ct))!;
+        Assert.Equal("incomplete", Assert.Single(beforeCoverage.Days).Status);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.WorkforceSyncPersonCoverages.Add(new WorkforceSyncPersonCoverage
+            {
+                OrganizationId = admin.OrganizationId!.Value, WorkforcePersonId = personId,
+                Source = ExternalWorkforceSource.VrMais, CoverageFrom = today, CoverageTo = today,
+                CompletedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        var afterCoverage = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            $"/api/v1/organization/time-control/limits-panel/{personId}/days?{todayRange}", SecurityFixture.Json, ct))!;
+        var todayRest = Assert.Single(afterCoverage.Days);
+        Assert.Equal("folga", todayRest.Status);
+        Assert.True(todayRest.Partial);
+        Assert.Equal(0, todayRest.VrSeconds);
     }
 
     [Fact]
