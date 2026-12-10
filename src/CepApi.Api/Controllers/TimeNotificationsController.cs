@@ -18,7 +18,19 @@ public sealed class TimeNotificationsController(AppDbContext db, IClock clock) :
         var query = Own().Where(x => (!unreadOnly || x.ReadAt == null) && (!pendingOnly || x.DeliveredAt == null && x.ReadAt == null));
         var total = await query.LongCountAsync(cancellationToken);
         var rows = await query.Include(x => x.Report).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Page(page, pageSize).ToListAsync(cancellationToken);
-        return Ok(new PagedResponse<TimeNotificationResponse>(rows.Select(x => new TimeNotificationResponse(x.Id, x.Message, x.CreatedAt, x.ReadAt, x.DeliveredAt, TimeAnalysisJson.Read(x.Report.AnalysisJson))).ToArray(), page, pageSize, total));
+        return Ok(new PagedResponse<TimeNotificationResponse>(rows.Select(x =>
+        {
+            var analysis = TimeAnalysisJson.Read(x.Report.AnalysisJson);
+            return new TimeNotificationResponse(x.Id, x.Message, x.CreatedAt, x.ReadAt, x.DeliveredAt, analysis)
+            {
+                AffectedDates = analysis.Days is null ? [] : analysis.EmploymentType == EmploymentType.Pj
+                    ? analysis.Days.Select(d => d.Day).ToArray()
+                    : analysis.Days.Where(d => d.Issues?.Count > 0 || d.Status == "sem_ponto")
+                        .Select(d => d.Day).DefaultIfEmpty()
+                        .Where(d => d != default).ToArray() is { Length: > 0 } problemDates
+                            ? problemDates : analysis.Days.Select(d => d.Day).ToArray()
+            };
+        }).ToArray(), page, pageSize, total));
     }
 
     [HttpPost("received")]
@@ -34,6 +46,14 @@ public sealed class TimeNotificationsController(AppDbContext db, IClock clock) :
     {
         if (!await Own().AnyAsync(x => x.Id == id, cancellationToken)) return ApiProblem(404, "Notification not found.", "notification_not_found");
         await Own().Where(x => x.Id == id && x.ReadAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.ReadAt, clock.UtcNow), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("read-all")]
+    public async Task<IActionResult> ReadAll(CancellationToken cancellationToken)
+    {
+        await Own().Where(x => x.ReadAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ReadAt, clock.UtcNow), cancellationToken);
         return NoContent();
     }
 

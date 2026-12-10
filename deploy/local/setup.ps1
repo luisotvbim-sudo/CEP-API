@@ -150,6 +150,14 @@ try {
     $login = Api 'POST' '/api/v1/auth/web/login' @{ email = $adminEmail; password = $adminPassword }
     if ($login.Headers -notmatch '__Host-cep-session=') { throw 'Login não retornou o cookie seguro __Host-cep-session.' }
     $token = $login.Data.accessToken
+    $timeSettings = (Api 'GET' '/api/v1/time-control/settings' $null $token).Data
+    if (-not $timeSettings.automaticEnabled) {
+        Api 'PATCH' '/api/v1/time-control/settings' @{
+            version = $timeSettings.version
+            toleranceMinutes = $timeSettings.toleranceMinutes
+            automaticEnabled = $true
+        } $token | Out-Null
+    }
     $orgs = (Api 'GET' '/api/v1/admin/organizations?pageSize=100' $null $token).Data
     $org = @($orgs.items) | Where-Object slug -eq 'cep-local' | Select-Object -First 1
     if (-not $org) {
@@ -203,6 +211,7 @@ try {
     }
     Write-Host "CEP Local: $url"
     Write-Host "Mailpit: http://localhost:$MailpitPort"
+    Write-Host 'Avisos automáticos locais: ligados; acompanhe na caixa do app. E-mails do ambiente aparecem no Mailpit.'
     Write-Host "Credenciais: $secrets\admin_email e $secrets\admin_password"
     Write-Host "ADM Conceito: $secrets\org_admin_email e $secrets\org_admin_password"
     Write-Host "Sincronização: Monday=$($monday.total) identidades; VR=$($vr.total); horas recebidas $((@($sync.sources) | ForEach-Object { $_.timeRecordReceivedCount }) -join ', ')."

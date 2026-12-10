@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace CepApi.Domain;
 
-public enum AnalysisPeriod { Daily, Weekly, Sprint, PreviousDay }
+public enum AnalysisPeriod { Daily, Weekly, Sprint, PreviousDay, Custom }
 public sealed record TimeAnalysisRules(int ToleranceMinutes = 30, int PjDailyHours = 8,
     int PjDailyLimitMinutes = 60, int PjWeeklyHours = 40, int PjWeeklyLimitMinutes = 300,
     decimal LimiteIndice = 7);

@@ -38,7 +38,8 @@ public static class PersonalOverviewProjection
     }
 
     public static IReadOnlyList<PersonalOverviewPeriod> Periods(DateTimeOffset cutoff)
-        => Enum.GetValues<AnalysisPeriod>().Select(period =>
+        => new[] { AnalysisPeriod.Daily, AnalysisPeriod.Weekly, AnalysisPeriod.Sprint,
+            AnalysisPeriod.PreviousDay }.Select(period =>
         {
             var window = TimeAnalysisEngine.ResolvePeriod(period, cutoff);
             return new PersonalOverviewPeriod(period, window.From, window.To);

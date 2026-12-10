@@ -17,7 +17,7 @@ namespace CepApi.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -673,7 +673,7 @@ namespace CepApi.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LocalTime")
+                    b.HasIndex("LocalTime", "Kind")
                         .IsUnique()
                         .HasFilter("NOT \"IsDeleted\"");
 
@@ -687,18 +687,8 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Kind = "PreviousDay",
                             LocalTime = new TimeOnly(10, 0, 0),
-                            Message = "Confira as pendências de ontem.",
+                            Message = "Aviso CLT do dia anterior",
                             Version = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f011")
-                        },
-                        new
-                        {
-                            Id = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f012"),
-                            IsDeleted = false,
-                            IsEnabled = true,
-                            Kind = "Lunch",
-                            LocalTime = new TimeOnly(11, 50, 0),
-                            Message = "Estamos perto do almoço. Lembre-se de pausar seus registros.",
-                            Version = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f012")
                         },
                         new
                         {
@@ -707,8 +697,28 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Kind = "EndOfDay",
                             LocalTime = new TimeOnly(17, 0, 0),
-                            Message = "Estamos perto do fim do expediente. Confira e encerre seus registros.",
+                            Message = "Aviso CLT de hoje",
                             Version = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f013")
+                        },
+                        new
+                        {
+                            Id = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f014"),
+                            IsDeleted = false,
+                            IsEnabled = true,
+                            Kind = "PjPreviousWeek",
+                            LocalTime = new TimeOnly(10, 0, 0),
+                            Message = "Aviso PJ da semana anterior",
+                            Version = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f014")
+                        },
+                        new
+                        {
+                            Id = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f015"),
+                            IsDeleted = false,
+                            IsEnabled = true,
+                            Kind = "PjWeekProgress",
+                            LocalTime = new TimeOnly(17, 0, 0),
+                            Message = "Aviso PJ da semana atual",
+                            Version = new Guid("03321a5f-3dd2-4eb8-86ec-c9e154f3f015")
                         });
                 });
 

@@ -1,6 +1,10 @@
 # Contexto atual — CEP-API
 
-Revisão de 10/12/2026 na branch `feature/reestruturacao`, após T1, T2, T3, T4 e T5. Esta branch ainda não representa produção. A regra aprovada está no [plano de reestruturação](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/blob/main/PLANO-REESTRUTURACAO-2026-12-10.md).
+Revisão de 10/12/2026 na branch `feature/reestruturacao`, após T1–T6, T12 e T13. Esta branch ainda não representa produção. A regra aprovada está no [plano de reestruturação](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/blob/main/PLANO-REESTRUTURACAO-2026-12-10.md).
+
+T6 cria avisos automáticos só com problema confirmado. As agendas padrão são CLT 10h/17h e PJ segunda 10h/sexta 17h; o lembrete de 11h50 foi desativado. O painel ADM tem prévia e envio próprios, com mensagem gerada, seleção recalculada no envio e `requestId`. A caixa pessoal ganhou `read-all` e `affectedDates`. O tipo CLT/PJ é lido do cadastro persistido; pessoas com `IsActive=false` não entram nos avisos. No critério `saldo` do painel, o limite é comparado com o valor absoluto do percentual, incluindo déficits. Veja [avisos](time-notifications.md) e [OpenAPI](openapi-current.json).
+
+A migration `RestructureTimeNotificationSchedules` sucede `AddWorkforceSyncPersonCoverage` e preserva agendas editadas. Aplicação em produção continua exigindo backup validado e janela revisada; o envio automático permanece desligado por padrão. O setup local o liga explicitamente para observar os avisos na caixa do app.
 
 CEP Horas mantém autenticação, convites, recuperação de senha, organizações, importação Monday/VR, histórico, análises e notificações. Os perfis organizacionais são ADM (`OrganizationAdmin`) e Colaborador (`User`). O ADM acessa todas as pessoas da própria organização; o Colaborador, somente a pessoa associada à própria conta. `SystemAdmin` conserva seu papel global e deve selecionar organização nas rotas organizacionais. Os grants Revit/ZWCAD e JWKS permanecem.
 
