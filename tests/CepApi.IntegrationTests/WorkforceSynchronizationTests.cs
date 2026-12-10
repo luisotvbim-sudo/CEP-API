@@ -284,25 +284,27 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
     }
 
     [Fact]
-    public async Task Personal_sync_fetches_only_its_owner_and_excludes_disabled_accounts()
+    public async Task Personal_sync_fetches_only_its_owner_and_excludes_removed_people_and_disabled_accounts()
     {
         var owner = await fixture.CreateUserAsync();
         var removed = await fixture.CreateUserAsync(organizationId: owner.OrganizationId);
+        var suspended = await fixture.CreateUserAsync(organizationId: owner.OrganizationId);
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        foreach (var (user, externalId) in new[] { (owner, "42"), (removed, "84") })
+        foreach (var (user, externalId) in new[] { (owner, "42"), (removed, "84"), (suspended, "126") })
         {
             db.WorkforcePeople.Add(new WorkforcePerson
             {
                 OrganizationId = owner.OrganizationId!.Value, UserId = user.Id,
                 DisplayName = externalId, Email = user.Email!, CreatedByUserId = owner.Id,
+                IsActive = user.Id != removed.Id,
                 MondayIdentity = new() { OrganizationId = owner.OrganizationId.Value,
                     Source = ExternalWorkforceSource.Monday, ExternalId = externalId, DisplayName = externalId },
                 VrMaisIdentity = new() { OrganizationId = owner.OrganizationId.Value,
                     Source = ExternalWorkforceSource.VrMais, ExternalId = externalId, DisplayName = externalId }
             });
         }
-        db.Users.Single(x => x.Id == removed.Id).Status = UserStatus.Suspended;
+        db.Users.Single(x => x.Id == suspended.Id).Status = UserStatus.Suspended;
         await db.SaveChangesAsync(Ct);
         var sources = Sources();
         var service = Service(db, new TestClock(), sources);
@@ -312,6 +314,35 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         Assert.All(sources, source => Assert.Equal(["42"], source.RequestedIds));
         Assert.Equal(4, await db.WorkforceSyncPersonCoverages.CountAsync(x =>
             x.OrganizationId == owner.OrganizationId, Ct));
+    }
+
+    [Fact]
+    public async Task Persisted_pj_without_vr_is_synchronized_only_from_monday()
+    {
+        var owner = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var person = new WorkforcePerson
+        {
+            OrganizationId = owner.OrganizationId!.Value, DisplayName = "PJ",
+            Email = "pj-" + Guid.NewGuid().ToString("N") + "@example.test",
+            CreatedByUserId = owner.Id, EmploymentType = EmploymentType.Pj,
+            MondayIdentity = new ExternalWorkforceIdentity
+            {
+                OrganizationId = owner.OrganizationId.Value, Source = ExternalWorkforceSource.Monday,
+                ExternalId = "pj-" + Guid.NewGuid().ToString("N"), DisplayName = "PJ"
+            }
+        };
+        db.WorkforcePeople.Add(person);
+        await db.SaveChangesAsync(Ct);
+
+        var sources = Sources();
+        var batch = await Service(db, new TestClock(), sources)
+            .SynchronizeAsync(owner.OrganizationId.Value, owner.Id, false, null, Ct);
+        Assert.Equal([person.MondayIdentity.ExternalId], sources[0].RequestedIds);
+        Assert.Equal(0, sources[1].TimeFetchCount);
+        Assert.Equal(WorkforceSyncStatus.Succeeded, batch.Status);
+        Assert.Single(await db.WorkforceSyncPersonCoverages.Where(x => x.WorkforcePersonId == person.Id).ToListAsync(Ct));
     }
 
     [Fact]

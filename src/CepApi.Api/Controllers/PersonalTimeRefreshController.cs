@@ -23,7 +23,7 @@ public sealed class PersonalTimeRefreshController(AppDbContext db, IClock clock,
         if (CurrentOrganizationId is not { } organizationId)
             return ApiProblem(403, "Uma organização é necessária.", "forbidden");
         var personExists = await db.WorkforcePeople.AsNoTracking().AnyAsync(x =>
-            x.OrganizationId == organizationId && x.UserId == CurrentUserId &&
+            x.OrganizationId == organizationId && x.UserId == CurrentUserId && x.IsActive &&
             db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active), cancellationToken);
         if (!personExists)
             return ApiProblem(403, "Não há colaborador ativo associado a esta conta.", "workforce_person_inactive");

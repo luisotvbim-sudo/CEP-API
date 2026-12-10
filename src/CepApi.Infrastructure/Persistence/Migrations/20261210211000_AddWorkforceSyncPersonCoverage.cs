@@ -43,6 +43,15 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                 name: "IX_workforce_sync_person_coverage_WorkforcePersonId",
                 table: "workforce_sync_person_coverage",
                 column: "WorkforcePersonId");
+
+            migrationBuilder.Sql("""
+                DO $grant$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cep_api_runtime') THEN
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON public.workforce_sync_person_coverage TO cep_api_runtime;
+                    END IF;
+                END $grant$;
+                """);
         }
 
         /// <inheritdoc />

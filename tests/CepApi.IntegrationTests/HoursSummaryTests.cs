@@ -10,6 +10,76 @@ namespace CepApi.IntegrationTests;
 public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
+    public async Task Persisted_pj_uses_weekly_and_daily_limits_and_dead_day_while_removed_person_is_excluded()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var org = admin.OrganizationId!.Value;
+        Guid pjId;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var pj = new WorkforcePerson
+            {
+                OrganizationId = org, DisplayName = "PJ", Email = "pj-" + Guid.NewGuid().ToString("N") + "@example.test",
+                CreatedByUserId = admin.Id, EmploymentType = EmploymentType.Pj,
+                MondayIdentity = new ExternalWorkforceIdentity
+                {
+                    OrganizationId = org, Source = ExternalWorkforceSource.Monday,
+                    DisplayName = "PJ", ExternalId = Guid.NewGuid().ToString("N")
+                }
+            };
+            var removed = new WorkforcePerson
+            {
+                OrganizationId = org, DisplayName = "Removed", Email = "removed-" + Guid.NewGuid().ToString("N") + "@example.test",
+                CreatedByUserId = admin.Id, IsActive = false,
+                MondayIdentity = new ExternalWorkforceIdentity
+                {
+                    OrganizationId = org, Source = ExternalWorkforceSource.Monday,
+                    DisplayName = "Removed", ExternalId = Guid.NewGuid().ToString("N")
+                }
+            };
+            db.AddRange(pj, removed);
+            pjId = pj.Id;
+            foreach (var (day, hours) in new[] { (21, 7), (22, 9), (24, 7), (25, 11) })
+            {
+                var start = TimeAnalysisEngine.StartOfDay(new DateOnly(2026, 9, day)).AddHours(8);
+                db.WorkforceTimeRecords.Add(new WorkforceTimeRecord
+                {
+                    OrganizationId = org, ExternalIdentity = pj.MondayIdentity,
+                    Source = ExternalWorkforceSource.Monday, ExternalKey = Guid.NewGuid().ToString("N"),
+                    WorkDate = new DateOnly(2026, 9, day), State = "closed",
+                    StartedAt = start, EndedAt = start.AddHours(hours), DurationSeconds = hours * 3600
+                });
+            }
+            await db.SaveChangesAsync(ct);
+        }
+
+        using var client = fixture.Client();
+        var token = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        var result = (await client.GetFromJsonAsync<HoursSummaryResponse>(
+            "/api/v1/organization/time-control/hours-summary?from=2026-09-21&to=2026-09-25",
+            SecurityFixture.Json, ct))!;
+        var person = Assert.Single(result.People);
+        Assert.Equal(pjId, person.Id);
+        Assert.Equal(40 * 3600, person.Totals.BaseSeconds);
+        Assert.Equal(1, person.Totals.DiasMortos);
+        Assert.Equal(2, person.Totals.DiasForaDoLimite);
+        Assert.Contains(person.Days, day => day.Day == new DateOnly(2026, 9, 23) && day.Status == "dia_morto");
+        await using var verificationScope = fixture.Factory.Services.CreateAsyncScope();
+        var verificationDb = verificationScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var persisted = await verificationDb.WorkforcePeople.FindAsync([pjId], ct);
+        Assert.NotNull(persisted);
+        var records = verificationDb.WorkforceTimeRecords.Where(x => x.ExternalIdentityId == persisted.MondayIdentityId).ToArray();
+        var analysis = TimeAnalysisEngine.Analyze(new DateOnly(2026, 9, 21), new DateOnly(2026, 9, 25),
+            DateTimeOffset.UtcNow, 30, records, true, EmploymentTypeResolver.Resolve(persisted));
+        Assert.Equal(40 * 3600, analysis.BaseSeconds);
+        Assert.Equal(2, analysis.DiasForaDoLimite);
+        Assert.Equal(1, analysis.SemanasForaDoLimite);
+    }
+
+    [Fact]
     public async Task Organization_summary_includes_each_person_once_and_excludes_other_organizations()
     {
         var ct = TestContext.Current.CancellationToken;

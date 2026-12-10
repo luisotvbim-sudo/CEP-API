@@ -313,7 +313,8 @@ internal sealed class WorkforceDirectorySyncService(
         IReadOnlyCollection<Guid>? visibleUserIds,
         CancellationToken cancellationToken)
     {
-        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive);
+        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive &&
+            (x.UserId == null || db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active)));
         if (visibleUserIds is not null)
         {
             var userIds = visibleUserIds.ToArray();
@@ -340,7 +341,7 @@ internal sealed class WorkforceDirectorySyncService(
         string[] externalIds, DateOnly from, DateOnly to, IReadOnlyCollection<Guid>? visibleUserIds,
         CancellationToken cancellationToken)
     {
-        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId &&
+        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive &&
             (x.UserId == null || db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active)));
         if (visibleUserIds is not null)
         {
@@ -349,7 +350,8 @@ internal sealed class WorkforceDirectorySyncService(
         }
         people = source == ExternalWorkforceSource.Monday
             ? people.Where(x => externalIds.Contains(x.MondayIdentity.ExternalId))
-            : people.Where(x => x.VrMaisIdentityId != Guid.Empty && externalIds.Contains(x.VrMaisIdentity.ExternalId));
+            : people.Where(x => x.EmploymentType == EmploymentType.Clt && x.VrMaisIdentityId != null &&
+                externalIds.Contains(x.VrMaisIdentity.ExternalId));
         var personIds = await people.Select(x => x.Id).ToArrayAsync(cancellationToken);
         foreach (var personId in personIds)
             db.WorkforceSyncPersonCoverages.Add(new WorkforceSyncPersonCoverage

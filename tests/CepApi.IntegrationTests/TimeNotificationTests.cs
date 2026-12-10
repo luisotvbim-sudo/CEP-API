@@ -124,6 +124,43 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task Removed_person_cannot_refresh_and_receives_no_analysis_or_notice()
+    {
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var person = await Associate(member);
+        var now = DateTimeOffset.Parse("2026-09-29T14:50:00Z");
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.WorkforcePeople.Where(x => x.Id == person.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.IsActive, false), Ct);
+
+        using var memberClient = await Client(member);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await memberClient.PostAsync("/api/v1/me/time-control/refresh", null, Ct)).StatusCode);
+
+        var dispatch = new TimeNotificationDispatch
+        {
+            OrganizationId = admin.OrganizationId!.Value,
+            ActorUserId = admin.Id,
+            UserId = member.Id,
+            DeduplicationKey = Guid.NewGuid().ToString(),
+            RequestHash = "removed-person",
+            Message = "Review",
+            Period = AnalysisPeriod.Daily,
+            CreatedAt = now,
+            ToleranceMinutes = 30
+        };
+        db.Add(dispatch);
+        await db.SaveChangesAsync(Ct);
+        await CreateProcessor(db, new FixedClock(now),
+            [new FakeSource(ExternalWorkforceSource.Monday), new FakeSource(ExternalWorkforceSource.VrMais)]).TickAsync(Ct);
+        Assert.Equal(0, dispatch.RecipientCount);
+        Assert.False(await db.Set<TimeAnalysisReport>().AnyAsync(x => x.DispatchId == dispatch.Id, Ct));
+        Assert.False(await db.Set<TimeNotification>().AnyAsync(x => x.UserId == member.Id, Ct));
+    }
+
+    [Fact]
     public async Task Schedule_versions_soft_deletion_and_duplicate_times_preserve_the_global_contract()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
