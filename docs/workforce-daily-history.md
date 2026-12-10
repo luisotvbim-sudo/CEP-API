@@ -10,6 +10,7 @@ Os dias são todos os dias úteis do intervalo, em ordem crescente, exceto feria
 - PJ sem Monday é `dia_morto`, contado como zero frente à meta de 8h. A seleção PJ real depende da junção T2.
 - Duração nula/negativa e cronômetro aberto impedem total Monday; não se prolonga timer importado até o instante da consulta.
 - VR sem batida coberta com Monday produz `sem_ponto`; sem cobertura produz `incomplete`. VR múltiplo ou inconsistente permanece desconhecido; batidas ímpares preservam o motivo do motor.
+- Uma linha VR `missing` com duração nula e `timeCards: []` segue a mesma regra de ausência de batidas apenas se houver cobertura individual para o dia. Com Monday ausente é `folga`; com Monday positivo é `sem_ponto`, VR 0 conhecido e dia fora do índice. Sem cobertura ou com conteúdo inconsistente, permanece `incomplete`. Linhas `reported` não mudam.
 - No dia corrente, a jornada VR fica nula, sem estimar atividade após a importação. Datas futuras ficam parciais com totais nulos.
 - Zero explicitamente válido permanece zero; diferença preserva segundos e sinal.
 - Tolerância usa a configuração global atual. Não altera relatórios persistidos anteriormente.

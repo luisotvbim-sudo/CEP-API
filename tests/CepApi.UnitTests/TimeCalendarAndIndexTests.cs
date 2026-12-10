@@ -66,6 +66,85 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
+    public void Imported_missing_vr_day_with_coverage_and_no_monday_is_rest()
+    {
+        var day = new DateOnly(2026, 9, 30);
+        var result = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, Cutoff, 30,
+            [MissingVr(day)], vrCovered: _ => true));
+
+        Assert.Equal("folga", result.Status);
+        Assert.Equal(0, result.VrSeconds);
+        Assert.Equal(0, result.MondaySeconds);
+        Assert.False(result.Counted);
+        Assert.Empty(result.Issues);
+        Assert.Equal(1, TimeAnalysisEngine.Aggregate(day, day, Cutoff,
+            new TimeAnalysisRules(), [result]).Folgas);
+    }
+
+    [Fact]
+    public void Imported_missing_vr_day_without_coverage_remains_unknown()
+    {
+        var day = new DateOnly(2026, 9, 30);
+        var result = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, Cutoff, 30,
+            [MissingVr(day)]));
+
+        Assert.Equal("incomplete", result.Status);
+        Assert.Null(result.VrSeconds);
+        Assert.False(result.Counted);
+        Assert.Contains("incomplete", result.Issues);
+    }
+
+    [Fact]
+    public void Imported_missing_vr_day_with_inconsistent_details_is_not_zero()
+    {
+        var day = new DateOnly(2026, 9, 30);
+        var inconsistent = MissingVr(day);
+        inconsistent.DetailsJson = "{\"timeCards\":[\"08:00\"]}";
+        var result = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, Cutoff, 30,
+            [inconsistent], vrCovered: _ => true));
+
+        Assert.Equal("incomplete", result.Status);
+        Assert.Null(result.VrSeconds);
+    }
+
+    [Fact]
+    public void Imported_missing_vr_day_with_monday_is_sem_ponto_and_today_keeps_t21_partial_rest()
+    {
+        var day = new DateOnly(2026, 9, 30);
+        var worked = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, Cutoff, 30,
+            [MissingVr(day), Monday(30, 3600)], vrCovered: _ => true));
+        Assert.Equal("sem_ponto", worked.Status);
+        Assert.Equal(0, worked.VrSeconds);
+        Assert.Equal(3600, worked.MondaySeconds);
+        Assert.False(worked.Counted);
+
+        var today = new DateOnly(2026, 10, 1);
+        var partial = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today, Cutoff, 30,
+            [MissingVr(today)], useStoredToday: true, vrCovered: _ => true));
+        Assert.True(partial.Partial);
+        Assert.Equal("folga", partial.Status);
+        Assert.Equal(0, partial.VrSeconds);
+    }
+
+    [Fact]
+    public void Imported_reported_vr_day_keeps_its_existing_counted_result()
+    {
+        var day = new DateOnly(2026, 9, 30);
+        var result = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, Cutoff, 30,
+            [new WorkforceTimeRecord
+            {
+                Source = ExternalWorkforceSource.VrMais, ExternalKey = "reported", WorkDate = day,
+                State = "reported", DurationSeconds = 3600,
+                DetailsJson = "{\"timeCards\":[\"08:00\",\"09:00\"]}"
+            }, Monday(30, 3600)], vrCovered: _ => true));
+
+        Assert.Equal("contado", result.Status);
+        Assert.Equal(3600, result.VrSeconds);
+        Assert.Equal(0, result.DeltaSeconds);
+        Assert.True(result.Counted);
+    }
+
+    [Fact]
     public void Holiday_excludes_Clt_and_Pj_from_days_and_totals()
     {
         var holiday = new TimeHoliday(new(2026, 9, 22), "Feriado", "municipal", true);
@@ -191,6 +270,12 @@ public sealed class TimeCalendarAndIndexTests
     {
         Source = ExternalWorkforceSource.VrMais, ExternalKey = $"vr:{day}", WorkDate = new(2026, 9, day),
         State = "reported", DurationSeconds = seconds
+    };
+
+    private static WorkforceTimeRecord MissingVr(DateOnly day) => new()
+    {
+        Source = ExternalWorkforceSource.VrMais, ExternalKey = $"vr:{day:yyyy-MM-dd}", WorkDate = day,
+        State = "missing", DurationSeconds = null, DetailsJson = "{\"timeCards\":[]}"
     };
 
     private static WorkforceTimeRecord Monday(int day, int seconds) => new()
