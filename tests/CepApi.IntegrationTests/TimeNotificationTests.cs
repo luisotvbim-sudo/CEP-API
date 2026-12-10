@@ -234,7 +234,7 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
-    public async Task Weekend_creates_midnight_report_without_automatic_popups_and_deduplicates_it()
+    public async Task Weekend_creates_no_report_or_automatic_popup()
     {
         var user = await fixture.CreateUserAsync();
         await Associate(user);
@@ -251,8 +251,8 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
             await processor.TickAsync(Ct);
             await processor.TickAsync(Ct);
             var dispatches = await db.Set<TimeNotificationDispatch>().Where(x => x.OrganizationId == user.OrganizationId).ToArrayAsync(Ct);
-            Assert.True(Assert.Single(dispatches).ReportOnly);
-            Assert.Equal(1, await db.Set<TimeAnalysisReport>().CountAsync(x => x.OrganizationId == user.OrganizationId, Ct));
+            Assert.Empty(dispatches);
+            Assert.Equal(0, await db.Set<TimeAnalysisReport>().CountAsync(x => x.OrganizationId == user.OrganizationId, Ct));
             Assert.Equal(0, await db.Set<TimeNotification>().CountAsync(x => x.OrganizationId == user.OrganizationId, Ct));
         }
         finally { settings.AutomaticEnabled = previous; await db.SaveChangesAsync(Ct); }

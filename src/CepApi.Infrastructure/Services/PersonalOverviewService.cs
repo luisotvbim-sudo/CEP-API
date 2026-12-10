@@ -15,13 +15,16 @@ public sealed class PersonalOverviewService(AppDbContext db, IClock clock, Fresh
             .Include(person => person.MondayIdentity).Include(person => person.VrMaisIdentity)
             .SingleOrDefaultAsync(cancellationToken);
         if (person is null) return Unavailable(PersonalOverviewStatus.NotAssociated);
-        if (!person.MondayIdentity.IsActive || person.VrMaisIdentity is { IsActive: false })
+        if (!person.MondayIdentity.IsActive ||
+            EmploymentTypeResolver.Resolve(person) == EmploymentType.Clt && person.VrMaisIdentity is not { IsActive: true })
             return Unavailable(PersonalOverviewStatus.InactiveIdentity);
 
         var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
         var window = TimeAnalysisEngine.ResolvePeriod(period, cutoff);
+        var holidays = await db.Set<TimeControlHoliday>().AsNoTracking().Where(x => x.Date >= window.From && x.Date <= window.To)
+            .Select(x => new TimeHoliday(x.Date, x.Name, x.Type, x.CountsAsHoliday)).ToListAsync(cancellationToken);
         var (snapshots, states) = await analysis.FetchAsync([person], window, cancellationToken);
-        var result = analysis.Analyze(person, window, settings.ToleranceMinutes, settings.Version, snapshots, states);
+        var result = analysis.Analyze(person, window, settings.ToleranceMinutes, settings.Version, snapshots, states, settings.Rules(), holidays);
 
         // Keep the existing all-source aggregate semantics. Separate daily source values only
         // use a complete targeted read for this person, never an organization's import timestamp.
@@ -30,7 +33,7 @@ public sealed class PersonalOverviewService(AppDbContext db, IClock clock, Fresh
         {
             if (!snapshot.Complete || snapshot.From > window.From || snapshot.To < window.To) continue;
             var projected = analysis.ProjectAvailableSource(person, window, settings.ToleranceMinutes, settings.Version,
-                source, snapshot, states);
+                source, snapshot, states, settings.Rules(), holidays);
             available[source] = projected.Days;
         }
         var sourceDays = result.Days.Select((day, index) => new PersonalSourceDay(day.Day,

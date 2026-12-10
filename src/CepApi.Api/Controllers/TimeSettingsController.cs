@@ -26,6 +26,11 @@ public sealed class TimeSettingsController(AppDbContext db, IClock clock, IAudit
         if (settings.Version != request.Version) return ConflictResult();
         var before = ToResponse(settings);
         settings.ToleranceMinutes = request.ToleranceMinutes;
+        settings.PjDailyHours = request.PjDailyHours ?? settings.PjDailyHours;
+        settings.PjDailyLimitMinutes = request.PjDailyLimitMinutes ?? settings.PjDailyLimitMinutes;
+        settings.PjWeeklyHours = request.PjWeeklyHours ?? settings.PjWeeklyHours;
+        settings.PjWeeklyLimitMinutes = request.PjWeeklyLimitMinutes ?? settings.PjWeeklyLimitMinutes;
+        settings.LimiteIndice = request.LimiteIndice ?? settings.LimiteIndice;
         settings.AutomaticEnabled = request.AutomaticEnabled;
         settings.Version = Guid.NewGuid();
         settings.UpdatedAt = clock.UtcNow;
@@ -103,6 +108,7 @@ public sealed class TimeSettingsController(AppDbContext db, IClock clock, IAudit
     }
 
     private ObjectResult ConflictResult() => ApiProblem(409, "Configuration changed. Reload before saving.", "configuration_conflict");
-    private static TimeSettingsResponse ToResponse(TimeControlSettings s) => new(s.ToleranceMinutes, "America/Sao_Paulo", s.AutomaticEnabled, s.Version, s.UpdatedAt, s.UpdatedByUserId);
+    private static TimeSettingsResponse ToResponse(TimeControlSettings s) => new(s.ToleranceMinutes, "America/Sao_Paulo", s.AutomaticEnabled, s.Version, s.UpdatedAt, s.UpdatedByUserId,
+        s.PjDailyHours, s.PjDailyLimitMinutes, s.PjWeeklyHours, s.PjWeeklyLimitMinutes, s.LimiteIndice);
     private static TimeScheduleResponse ToResponse(TimeNotificationSchedule s) => new(s.Id, s.LocalTime, s.Message, s.Kind, s.IsEnabled, s.Version);
 }

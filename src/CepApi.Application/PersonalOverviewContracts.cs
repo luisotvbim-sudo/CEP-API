@@ -16,7 +16,9 @@ public sealed record PersonalOverviewResponse(AnalysisPeriod Period, DateTimeOff
 public static class PersonalOverviewProjection
 {
     public static PersonalOverviewStatus DayStatus(TimeAnalysisDay day)
-        => day.DeltaSeconds is null || day.Issues.Any(issue => issue != "above_tolerance")
+        => day.Status is "incomplete" or "odd_punches" or "running_timer" or "sem_ponto" ||
+            day.Issues.Any(issue => issue is "incomplete" or "odd_punches" or "running_timer") ||
+            day.DeltaSeconds is null && day.Status is not "folga"
             ? PersonalOverviewStatus.Incomplete
             : day.Issues.Contains("above_tolerance") ? PersonalOverviewStatus.Difference : PersonalOverviewStatus.Regular;
 
@@ -24,9 +26,11 @@ public static class PersonalOverviewProjection
         IReadOnlyList<PersonalSourceDay> availableSourceDays)
     {
         var days = analysis.Days.Select(day => new PersonalOverviewDay(day.Day, DayStatus(day), day.Partial, day.Issues)).ToArray();
-        var complete = analysis.Days.Count > 0 && analysis.Sources.Count == 2 &&
-            analysis.Sources.All(source => source.Status == "complete") &&
-            analysis.DeltaSeconds.HasValue && days.All(day => day.Status != PersonalOverviewStatus.Incomplete);
+        var requiredSources = analysis.EmploymentType == EmploymentType.Pj
+            ? new[] { ExternalWorkforceSource.Monday }
+            : new[] { ExternalWorkforceSource.Monday, ExternalWorkforceSource.VrMais };
+        var complete = requiredSources.All(source => analysis.Sources.Any(x => x.Source == source && x.Status == "complete")) &&
+            days.All(day => day.Status != PersonalOverviewStatus.Incomplete);
         var status = !complete ? PersonalOverviewStatus.Incomplete :
             days.Any(day => day.Status == PersonalOverviewStatus.Difference) ? PersonalOverviewStatus.Difference : PersonalOverviewStatus.Regular;
         return new(period, analysis.Cutoff, Periods(analysis.Cutoff), status, analysis,

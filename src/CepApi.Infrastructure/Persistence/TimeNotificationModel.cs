@@ -14,9 +14,23 @@ internal static class TimeNotificationModel
             {
                 t.HasCheckConstraint("ck_settings_singleton", "\"Id\" = 1");
                 t.HasCheckConstraint("ck_tolerance", "\"ToleranceMinutes\" BETWEEN 0 AND 1440");
+                t.HasCheckConstraint("ck_pj_limits", "\"PjDailyHours\" > 0 AND \"PjDailyLimitMinutes\" >= 0 AND \"PjWeeklyHours\" > 0 AND \"PjWeeklyLimitMinutes\" >= 0 AND \"LimiteIndice\" >= 0");
             });
             e.Property(x => x.Version).IsConcurrencyToken();
-            e.HasData(new TimeControlSettings { Id = 1, ToleranceMinutes = 30, Version = Guid.Parse("53321a5f-3dd2-4eb8-86ec-c9e154f3f011"), UpdatedAt = DateTimeOffset.Parse("2026-09-29T00:00:00Z") });
+            e.Property(x => x.LimiteIndice).HasPrecision(7, 3);
+            e.HasData(new TimeControlSettings { Id = 1, ToleranceMinutes = 30, PjDailyHours = 8,
+                PjDailyLimitMinutes = 60, PjWeeklyHours = 40, PjWeeklyLimitMinutes = 300, LimiteIndice = 7,
+                Version = Guid.Parse("53321a5f-3dd2-4eb8-86ec-c9e154f3f011"), UpdatedAt = DateTimeOffset.Parse("2026-09-29T00:00:00Z") });
+        });
+        b.Entity<TimeControlHoliday>(e =>
+        {
+            e.ToTable("holidays", "time_control", t =>
+                t.HasCheckConstraint("ck_holiday_type", "\"Type\" IN ('nacional', 'municipal', 'facultativo')"));
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Date).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Type).HasMaxLength(20);
+            e.Property(x => x.Version).IsConcurrencyToken();
         });
         b.Entity<TimeNotificationSchedule>(e =>
         {

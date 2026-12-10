@@ -1848,6 +1848,178 @@
         }
       }
     },
+    "/api/v1/time-control/holidays": {
+      "get": {
+        "tags": [
+          "TimeHolidays"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeHolidayResponse"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeHolidayResponse"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeHolidayResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "TimeHolidays"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeHolidayRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeHolidayRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeHolidayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeHolidayResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeHolidayResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeHolidayResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/time-control/holidays/{id}": {
+      "patch": {
+        "tags": [
+          "TimeHolidays"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeHolidayRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeHolidayRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeHolidayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeHolidayResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeHolidayResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeHolidayResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "TimeHolidays"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/organization/time-control/notification-dispatches/preview": {
       "get": {
         "tags": [
@@ -3245,7 +3417,17 @@
           "mondayDays",
           "vrDays",
           "comparableDays",
-          "aboveToleranceDays"
+          "aboveToleranceDays",
+          "baseSeconds",
+          "saldoPercentual",
+          "divergenciaPercentual",
+          "acimaSaldo",
+          "acimaDivergencia",
+          "diasContados",
+          "folgas",
+          "semPonto",
+          "diasMortos",
+          "diasForaDoLimite"
         ],
         "type": "object",
         "properties": {
@@ -3286,6 +3468,46 @@
             "format": "int32"
           },
           "aboveToleranceDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "baseSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "saldoPercentual": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "divergenciaPercentual": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "acimaSaldo": {
+            "type": "boolean"
+          },
+          "acimaDivergencia": {
+            "type": "boolean"
+          },
+          "diasContados": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "folgas": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "semPonto": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diasMortos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diasForaDoLimite": {
             "type": "integer",
             "format": "int32"
           }
@@ -3883,6 +4105,18 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "counted": {
+            "type": "boolean"
+          },
+          "baseSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -3946,6 +4180,57 @@
               "$ref": "#/components/schemas/TimeAnalysisSourceResponse"
             },
             "nullable": true
+          },
+          "employmentType": {
+            "$ref": "#/components/schemas/EmploymentType"
+          },
+          "baseSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "saldoPercentual": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "divergenciaPercentual": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "limiteIndice": {
+            "type": "number",
+            "format": "double"
+          },
+          "acimaSaldo": {
+            "type": "boolean"
+          },
+          "acimaDivergencia": {
+            "type": "boolean"
+          },
+          "diasContados": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "folgas": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "semPonto": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diasMortos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diasForaDoLimite": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "semanasForaDoLimite": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -4056,6 +4341,61 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TimeHolidayRequest": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "countsAsHoliday": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TimeHolidayResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "countsAsHoliday": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "additionalProperties": false
@@ -4249,6 +4589,26 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "pjDailyHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pjDailyLimitMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pjWeeklyHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pjWeeklyLimitMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "limiteIndice": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -4301,6 +4661,31 @@
           },
           "automaticEnabled": {
             "type": "boolean"
+          },
+          "pjDailyHours": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "pjDailyLimitMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "pjWeeklyHours": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "pjWeeklyLimitMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "limiteIndice": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4797,6 +5182,9 @@
     },
     {
       "name": "TimeAnalyses"
+    },
+    {
+      "name": "TimeHolidays"
     },
     {
       "name": "TimeNotificationDispatches"

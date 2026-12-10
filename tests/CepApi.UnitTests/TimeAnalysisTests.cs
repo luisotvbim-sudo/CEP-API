@@ -27,6 +27,15 @@ public sealed class TimeAnalysisTests
     }
 
     [Fact]
+    public void Previous_day_on_Monday_uses_Friday()
+    {
+        var monday = DateTimeOffset.Parse("2026-09-28T12:00:00-03:00");
+        var window = TimeAnalysisEngine.ResolvePeriod(AnalysisPeriod.PreviousDay, monday);
+        Assert.Equal(new DateOnly(2026, 9, 25), window.From);
+        Assert.Equal(window.From, window.To);
+    }
+
+    [Fact]
     public void Open_punch_and_timer_use_identical_cutoff_during_day()
     {
         var vr = Vr("[\"08:00\"]", 0);
@@ -79,7 +88,8 @@ public sealed class TimeAnalysisTests
         var session = Monday("00:00", "01:00");
         session.StartedAt = DateTimeOffset.Parse("2026-09-21T23:00:00-03:00");
         var result = Run([Vr("[\"00:00\",\"01:00\"]", 3600), session, session]);
-        Assert.Equal(3600L, result.MondaySeconds);
+        Assert.Equal(3600L, result.Days[0].MondaySeconds);
+        Assert.Null(result.MondaySeconds);
         Assert.Null(result.DeltaSeconds);
         Assert.Contains("running_timer", result.Days[0].Issues);
     }

@@ -19,8 +19,10 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
         var unassigned = await fixture.CreateUserAsync(organizationId: org);
         var outsider = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         var today = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
-        var first = today.AddDays(-2);
         var second = today.AddDays(-1);
+        while (second.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) second = second.AddDays(-1);
+        var first = second.AddDays(-1);
+        while (first.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) first = first.AddDays(-1);
         Guid personId;
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
@@ -76,7 +78,8 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
         Assert.Equal(14 * 3600, summary.Totals.MondaySeconds);
         Assert.Equal(0, summary.Totals.DeltaSeconds);
         Assert.Equal(2 * 3600, summary.Totals.AbsoluteDivergenceSeconds);
-        Assert.Equal(16 * 3600, result.Organization.MondaySeconds);
+        Assert.Equal(14 * 3600, result.Organization.MondaySeconds);
+        Assert.Equal(1, result.Organization.SemPonto);
         Assert.Equal(14 * 3600, result.Organization.VrSeconds);
         Assert.Equal(0, result.Organization.DeltaSeconds);
         Assert.Equal(2, result.Organization.ComparableDays);

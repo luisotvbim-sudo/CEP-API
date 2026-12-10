@@ -7,10 +7,32 @@ public sealed class TimeControlSettings
 {
     public int Id { get; set; } = 1;
     public int ToleranceMinutes { get; set; } = 30;
+    public int PjDailyHours { get; set; } = 8;
+    public int PjDailyLimitMinutes { get; set; } = 60;
+    public int PjWeeklyHours { get; set; } = 40;
+    public int PjWeeklyLimitMinutes { get; set; } = 300;
+    public decimal LimiteIndice { get; set; } = 7;
     public bool AutomaticEnabled { get; set; }
     public Guid Version { get; set; } = Guid.NewGuid();
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid? UpdatedByUserId { get; set; }
+}
+
+public sealed class TimeControlHoliday
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public DateOnly Date { get; set; }
+    public required string Name { get; set; }
+    public required string Type { get; set; }
+    public bool CountsAsHoliday { get; set; }
+    public Guid Version { get; set; } = Guid.NewGuid();
+}
+
+public static class TimeControlSettingsRules
+{
+    public static TimeAnalysisRules Rules(this TimeControlSettings settings) =>
+        new(settings.ToleranceMinutes, settings.PjDailyHours, settings.PjDailyLimitMinutes,
+            settings.PjWeeklyHours, settings.PjWeeklyLimitMinutes, settings.LimiteIndice);
 }
 
 public sealed class TimeNotificationSchedule
