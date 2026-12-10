@@ -16,7 +16,7 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
         foreach (var source in sources)
         {
             var ids = people.Select(p => source.Source == ExternalWorkforceSource.Monday ? p.MondayIdentity : p.VrMaisIdentity)
-                .Where(x => x.IsActive).Select(x => x.ExternalId).Distinct().ToArray();
+                .Where(x => x is { IsActive: true }).Select(x => x!.ExternalId).Distinct().ToArray();
             if (ids.Length == 0)
             {
                 sourceStates.Add(new(source.Source, "incomplete", "source_scope_empty", clock.UtcNow));
@@ -62,6 +62,7 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
         foreach (var (source, sourceRecords) in snapshots.ToDictionary(pair => pair.Key, pair => pair.Value.Records.ToLookup(record => record.ExternalIdentityId, StringComparer.Ordinal)))
         {
             var identity = source == ExternalWorkforceSource.Monday ? person.MondayIdentity : person.VrMaisIdentity;
+            if (identity is null) continue;
             records.AddRange(sourceRecords[identity.ExternalId].Select(r => new WorkforceTimeRecord
             {
                 OrganizationId = person.OrganizationId,
@@ -79,7 +80,7 @@ public sealed class FreshTimeAnalysisService(IClock clock, IEnumerable<IExternal
             }));
         }
         var complete = snapshots.Count == 2 && snapshots.Values.All(x => x.Complete && x.From <= window.From && x.To >= window.To) &&
-            person.MondayIdentity.IsActive && person.VrMaisIdentity.IsActive;
+            person.MondayIdentity.IsActive && person.VrMaisIdentity is { IsActive: true };
         var analysis = TimeAnalysisEngine.Analyze(window.From, window.To, window.Cutoff, toleranceMinutes, records, complete || preserveAvailableSourceValues);
         return new TimeAnalysisResponse(analysis.From, analysis.To, analysis.Cutoff, analysis.ToleranceMinutes, analysis.Days,
             analysis.VrSeconds, analysis.MondaySeconds, analysis.DeltaSeconds, analysis.AbsoluteDivergenceSeconds, analysis.HasIssues, settingsVersion, sourceStates);

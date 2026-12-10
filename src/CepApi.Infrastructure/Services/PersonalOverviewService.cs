@@ -15,7 +15,7 @@ public sealed class PersonalOverviewService(AppDbContext db, IClock clock, Fresh
             .Include(person => person.MondayIdentity).Include(person => person.VrMaisIdentity)
             .SingleOrDefaultAsync(cancellationToken);
         if (person is null) return Unavailable(PersonalOverviewStatus.NotAssociated);
-        if (!person.MondayIdentity.IsActive || !person.VrMaisIdentity.IsActive)
+        if (!person.MondayIdentity.IsActive || person.VrMaisIdentity is { IsActive: false })
             return Unavailable(PersonalOverviewStatus.InactiveIdentity);
 
         var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);

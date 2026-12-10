@@ -50,7 +50,7 @@ public sealed class HoursSummaryService(AppDbContext db)
             .Select(x => new { x.Id, x.Name }).ToListAsync(cancellationToken);
         if (teamId.HasValue && teams.Count == 0) return null;
         var tolerance = await db.Set<TimeControlSettings>().Select(x => x.ToleranceMinutes).SingleAsync(cancellationToken);
-        var scope = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId);
+        var scope = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive);
         if (teamId is { } scopeTeamId)
             scope = scope.Where(p => p.UserId != null && db.TeamAssignments.Any(x =>
                 x.TeamId == scopeTeamId && x.UserId == p.UserId && x.EffectiveFrom <= today &&
@@ -74,7 +74,7 @@ public sealed class HoursSummaryService(AppDbContext db)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, tolerance,
-                byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]));
+                byIdentity[person.MondayIdentityId].Concat(person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []));
             return new PersonDays(person.Id, person.UserId, person.DisplayName, days);
         }).ToArray();
         var peopleByUser = summaries.ToLookup(x => x.UserId);

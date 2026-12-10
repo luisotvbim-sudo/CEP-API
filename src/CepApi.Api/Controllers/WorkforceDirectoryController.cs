@@ -45,9 +45,9 @@ public sealed class WorkforceDirectoryController(
         {
             query = mapped.Value
                 ? query.Where(identity => db.WorkforcePeople.Any(person =>
-                    person.MondayIdentityId == identity.Id || person.VrMaisIdentityId == identity.Id))
+                    person.IsActive && (person.MondayIdentityId == identity.Id || person.VrMaisIdentityId == identity.Id)))
                 : query.Where(identity => !db.WorkforcePeople.Any(person =>
-                    person.MondayIdentityId == identity.Id || person.VrMaisIdentityId == identity.Id));
+                    person.IsActive && (person.MondayIdentityId == identity.Id || person.VrMaisIdentityId == identity.Id)));
         }
 
         var total = await query.LongCountAsync(cancellationToken);
@@ -61,8 +61,8 @@ public sealed class WorkforceDirectoryController(
                 identity.Email,
                 identity.IsActive,
                 identity.LastSeenAt,
-                db.WorkforcePeople.Where(person => person.MondayIdentityId == identity.Id ||
-                    person.VrMaisIdentityId == identity.Id).Select(person => (Guid?)person.Id).SingleOrDefault()))
+                db.WorkforcePeople.Where(person => person.IsActive && (person.MondayIdentityId == identity.Id ||
+                    person.VrMaisIdentityId == identity.Id)).Select(person => (Guid?)person.Id).SingleOrDefault()))
             .ToListAsync(cancellationToken);
         return Ok(new PagedResponse<ExternalWorkforceIdentityResponse>(items, page, pageSize, total));
     }

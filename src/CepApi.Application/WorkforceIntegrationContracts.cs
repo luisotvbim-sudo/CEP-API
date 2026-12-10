@@ -17,7 +17,12 @@ public sealed record InviteWorkforcePersonRequest(
     [Required, EmailAddress, MaxLength(320)] string Email,
     [Required, MaxLength(200)] string DisplayName,
     Guid MondayIdentityId,
-    Guid VrMaisIdentityId);
+    Guid? VrMaisIdentityId,
+    [Required] EmploymentType? EmploymentType);
+
+public sealed record ChangeWorkforceEmploymentTypeRequest(
+    [Required] EmploymentType? EmploymentType,
+    Guid? VrMaisIdentityId);
 
 public sealed record WorkforcePersonResponse(
     Guid Id,
@@ -25,12 +30,14 @@ public sealed record WorkforcePersonResponse(
     string DisplayName,
     string Email,
     ExternalWorkforceIdentityResponse Monday,
-    ExternalWorkforceIdentityResponse VrMais,
+    ExternalWorkforceIdentityResponse? VrMais,
     Guid? InvitationId,
     DateTimeOffset? InvitationExpiresAt,
     DateTimeOffset? InvitationAcceptedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    EmploymentType EmploymentType,
+    bool IsActive);
 
 public sealed record InviteWorkforcePersonResponse(
     WorkforcePersonResponse Person,

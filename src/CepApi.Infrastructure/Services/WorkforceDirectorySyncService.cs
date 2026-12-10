@@ -36,9 +36,9 @@ internal sealed class WorkforceDirectorySyncService(
         var targetIds = refreshDirectory
             ? null
             : await LoadTargetExternalIdsAsync(organizationId, visibleUserIds, cancellationToken);
-        if (targetIds is not null && targetIds.Values.Any(ids => ids.Length == 0))
+        if (targetIds is not null && targetIds[ExternalWorkforceSource.Monday].Length == 0)
             throw new ExternalDirectoryException("sync_scope_empty",
-                "Associated active workforce identities from both sources are required for this synchronization.");
+                "An associated active Monday identity is required for this synchronization.");
 
         await CompleteInterruptedBatchesAsync(organizationId, cancellationToken);
         var batch = await StartBatchAsync(organizationId, requestedByUserId, cancellationToken);
@@ -63,6 +63,12 @@ internal sealed class WorkforceDirectorySyncService(
                 {
                     idsBySource[run.Source] = targetIds![run.Source];
                     run.CompleteSnapshot = true;
+                    if (idsBySource[run.Source].Length == 0)
+                    {
+                        run.Status = WorkforceSyncStatus.Succeeded;
+                        run.CompletedAt = clock.UtcNow;
+                        continue;
+                    }
                 }
                 StartFetch(run, refreshDirectory);
             }
@@ -83,6 +89,19 @@ internal sealed class WorkforceDirectorySyncService(
                         await db.SaveChangesAsync(cancellationToken);
                         idsBySource[run.Source] = directory.Identities.Where(x => x.IsActive)
                             .Select(x => x.ExternalId.Trim()).Distinct(StringComparer.Ordinal).ToArray();
+                        if (await db.WorkforcePeople.AnyAsync(x => x.OrganizationId == organizationId, cancellationToken))
+                        {
+                            var mapped = await LoadTargetExternalIdsAsync(organizationId, visibleUserIds, cancellationToken);
+                            idsBySource[run.Source] = idsBySource[run.Source]
+                                .Intersect(mapped[run.Source], StringComparer.Ordinal).ToArray();
+                        }
+                        if (idsBySource[run.Source].Length == 0)
+                        {
+                            run.Status = WorkforceSyncStatus.Succeeded;
+                            run.CompletedAt = clock.UtcNow;
+                            await db.SaveChangesAsync(cancellationToken);
+                            continue;
+                        }
                         StartFetch(run, directory: false);
                         continue;
                     }
@@ -252,7 +271,7 @@ internal sealed class WorkforceDirectorySyncService(
         IReadOnlyCollection<Guid>? visibleUserIds,
         CancellationToken cancellationToken)
     {
-        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId);
+        var people = db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive);
         if (visibleUserIds is not null)
         {
             var userIds = visibleUserIds.ToArray();
@@ -260,7 +279,8 @@ internal sealed class WorkforceDirectorySyncService(
         }
 
         var mondayIds = people.Select(x => x.MondayIdentityId);
-        var vrMaisIds = people.Select(x => x.VrMaisIdentityId);
+        var vrMaisIds = people.Where(x => x.EmploymentType == EmploymentType.Clt && x.VrMaisIdentityId != null)
+            .Select(x => x.VrMaisIdentityId!.Value);
         var activeIdentities = await db.ExternalWorkforceIdentities.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && x.IsActive &&
                 (x.Source == ExternalWorkforceSource.Monday && mondayIds.Contains(x.Id) ||

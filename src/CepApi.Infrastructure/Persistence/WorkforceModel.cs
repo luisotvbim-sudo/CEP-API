@@ -47,11 +47,14 @@ internal static class WorkforceModel
         builder.Entity<WorkforcePerson>(entity =>
         {
             entity.ToTable("workforce_people");
+            entity.Property(x => x.EmploymentType).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(EmploymentType.Clt);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.DisplayName).HasMaxLength(200);
             entity.Property(x => x.Email).HasMaxLength(320);
             entity.HasIndex(x => x.UserId).IsUnique().HasFilter("\"UserId\" IS NOT NULL");
-            entity.HasIndex(x => x.MondayIdentityId).IsUnique();
-            entity.HasIndex(x => x.VrMaisIdentityId).IsUnique();
+            entity.HasIndex(x => x.MondayIdentityId).IsUnique().HasFilter("\"IsActive\" = true");
+            entity.HasIndex(x => x.VrMaisIdentityId).IsUnique().HasFilter("\"IsActive\" = true AND \"VrMaisIdentityId\" IS NOT NULL");
             entity.HasIndex(x => new { x.OrganizationId, x.Email });
             entity.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId)
                 .OnDelete(DeleteBehavior.Cascade);

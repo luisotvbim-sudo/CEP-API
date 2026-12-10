@@ -1,4 +1,5 @@
 using CepApi.Application;
+using CepApi.Domain;
 using CepApi.Infrastructure.Identity;
 using CepApi.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -18,7 +19,13 @@ public sealed class MeController(AppDbContext db, UserManager<ApplicationUser> u
     {
         var user = await db.Users.AsNoTracking().Include(x => x.ProductAccesses)
             .SingleAsync(x => x.Id == CurrentUserId, cancellationToken);
-        return Ok(user.ToUserResponse());
+        var person = await db.WorkforcePeople.AsNoTracking().Where(x => x.UserId == CurrentUserId)
+            .Select(x => new { x.EmploymentType, x.IsActive }).SingleOrDefaultAsync(cancellationToken);
+        return Ok(user.ToUserResponse() with
+        {
+            EmploymentType = person?.EmploymentType,
+            WorkforceIsActive = person?.IsActive
+        });
     }
 
     [HttpPatch]

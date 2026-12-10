@@ -74,7 +74,7 @@ public sealed class InvitationAcceptanceController(
                 $"SELECT \"Id\" FROM workforce_people WHERE \"Id\" = {workforcePersonId} FOR UPDATE", cancellationToken);
             workforcePerson = await db.WorkforcePeople.SingleOrDefaultAsync(x => x.Id == workforcePersonId &&
                 x.OrganizationId == invitation.OrganizationId, cancellationToken);
-            if (workforcePerson is null || workforcePerson.UserId is not null)
+            if (workforcePerson is null || !workforcePerson.IsActive || workforcePerson.UserId is not null)
                 return ApiProblem(StatusCodes.Status409Conflict,
                     "The workforce identity association is no longer available.", "workforce_person_unavailable");
         }

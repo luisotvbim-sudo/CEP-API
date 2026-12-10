@@ -9,11 +9,13 @@ Para usuários da organização, o escopo vem do token e um `organizationId` dif
 1. O administrador solicita a sincronização dos diretórios.
 2. A API consulta as duas fontes, persiste identidades por `source + externalId` e mantém o último retrato válido de cada fonte.
 3. O front lista identidades ainda não associadas e permite pesquisar por nome, e-mail ou ID externo.
-4. O administrador confirma uma identidade Monday e uma identidade VR Mais para a mesma pessoa.
+4. O administrador escolhe `employmentType`: CLT associa Monday e VR Mais; PJ associa apenas Monday.
 5. A API grava a associação, cria o convite e enfileira o e-mail.
 6. Ao aceitar o convite, a conta criada é ligada à associação. Consultas futuras usam os IDs gravados, não nome ou e-mail, para delimitar os dados da pessoa.
 
 ## Sincronização
+
+Na T2, pessoas PJ não geram leitura de tempo VR e pessoas removidas não geram leitura de tempo de nenhuma fonte. O diretório administrativo ainda pode consultar ambas as fontes para descobrir perfis disponíveis.
 
 ### `POST /api/v1/organization/time-control/synchronizations`
 
@@ -100,16 +102,25 @@ Cada item informa `id`, `source`, `externalId`, `displayName`, `email`, `isActiv
 {
   "email": "pessoa@empresa.com",
   "displayName": "Pessoa da Silva",
+  "employmentType": "clt",
   "mondayIdentityId": "0199...",
   "vrMaisIdentityId": "0199..."
 }
 ```
 
-As duas identidades precisam estar ativas, pertencer à mesma organização e ainda não estar associadas. O convite criado tem papel `User` e validade de 48 horas. O e-mail só é enfileirado depois que a associação é validada.
+`employmentType` é obrigatório (`clt` ou `pj`). CLT exige Monday e VR; PJ exige Monday e rejeita `vrMaisIdentityId` preenchido. As identidades fornecidas precisam estar ativas, pertencer à mesma organização e estar livres entre as pessoas ativas. O convite criado tem papel `User` e validade de 48 horas. O e-mail só é enfileirado depois que a associação é validada.
+
+### `PATCH /api/v1/organization/time-control/people/{personId}/employment-type`
+
+Corpo: `{ "employmentType": "pj", "vrMaisIdentityId": null }` ou `{ "employmentType": "clt", "vrMaisIdentityId": "0199..." }`. Só ADM; a mudança para PJ desassocia VR, e CLT exige VR ativa, da mesma organização e livre. Retorna a pessoa atualizada.
+
+### `DELETE /api/v1/organization/time-control/people/{personId}`
+
+Só ADM; retorna 204 inclusive se a pessoa já foi removida. Desativa a pessoa e a conta, revoga sessões e convites pendentes, libera as identidades para outra associação e preserva registros importados e relatórios no banco. Listas operacionais, sincronização, avisos e relatórios correntes excluem removidos.
 
 ### `GET /api/v1/organization/time-control/people`
 
-Aceita `search`, `page` e `pageSize`. Cada item contém as duas identidades, o `userId` quando o convite já foi aceito, e o estado do convite mais recente.
+Aceita `search`, `page` e `pageSize`. O padrão retorna somente ativos; `includeRemoved=true` permite ao ADM consultar também removidos. Cada item contém `employmentType`, `isActive`, Monday, VR opcional, `userId` quando o convite já foi aceito e o estado do convite mais recente. `GET /api/v1/me` acrescenta `employmentType` e `workforceIsActive` quando há pessoa associada.
 
 ## Histórico administrativo
 

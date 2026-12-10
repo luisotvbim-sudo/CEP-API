@@ -25,7 +25,11 @@ public sealed record CreatePluginGrantRequest(Product Product, [Required, MaxLen
     [Required, MaxLength(200)] string InstallationId);
 public sealed record PluginGrantResponse(string GrantToken, DateTimeOffset ExpiresAt);
 
-public sealed record UserResponse(Guid Id, string DisplayName, string Email, Guid? OrganizationId, UserRole Role, UserStatus Status, IReadOnlyCollection<Product> Products);
+public sealed record UserResponse(Guid Id, string DisplayName, string Email, Guid? OrganizationId, UserRole Role, UserStatus Status, IReadOnlyCollection<Product> Products)
+{
+    public EmploymentType? EmploymentType { get; init; }
+    public bool? WorkforceIsActive { get; init; }
+}
 public sealed record SessionResponse(Guid Id, string ClientType, string? ClientVersion, string? InstallationId, string? IpAddress, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? LastUsedAt);
 
 public sealed record CreateOrganizationRequest([Required, MaxLength(200)] string Name,

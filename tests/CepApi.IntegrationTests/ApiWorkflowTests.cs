@@ -120,13 +120,13 @@ public sealed class ApiWorkflowTests
 
         var inviteWorkforcePerson = await client.PostAsJsonAsync(
             "/api/v1/organization/time-control/people/invitations",
-            new InviteWorkforcePersonRequest("workforce@acme.test", "Workforce User", mondayIdentity.Id, vrIdentity.Id),
+            new InviteWorkforcePersonRequest("workforce@acme.test", "Workforce User", mondayIdentity.Id, vrIdentity.Id, EmploymentType.Clt),
             cancellationToken);
         Assert.Equal(HttpStatusCode.Created, inviteWorkforcePerson.StatusCode);
 
         var duplicateMapping = await client.PostAsJsonAsync(
             "/api/v1/organization/time-control/people/invitations",
-            new InviteWorkforcePersonRequest("other@acme.test", "Other User", mondayIdentity.Id, vrIdentity.Id),
+            new InviteWorkforcePersonRequest("other@acme.test", "Other User", mondayIdentity.Id, vrIdentity.Id, EmploymentType.Clt),
             cancellationToken);
         Assert.Equal(HttpStatusCode.Conflict, duplicateMapping.StatusCode);
         await DispatchEmailAsync(factory.Services, cancellationToken);
@@ -146,7 +146,7 @@ public sealed class ApiWorkflowTests
         var workforcePerson = Assert.Single(people.Items);
         Assert.Equal(workforceTokens.User.Id, workforcePerson.UserId);
         Assert.Equal("monday-42", workforcePerson.Monday.ExternalId);
-        Assert.Equal("vr-84", workforcePerson.VrMais.ExternalId);
+        Assert.Equal("vr-84", Assert.IsType<ExternalWorkforceIdentityResponse>(workforcePerson.VrMais).ExternalId);
 
         var incrementalSyncResponse = await client.PostAsync(
             "/api/v1/organization/time-control/synchronizations", null, cancellationToken);
