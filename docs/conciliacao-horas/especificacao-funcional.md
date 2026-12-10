@@ -1,5 +1,7 @@
 # CEP Horas — especificação funcional
 
+> **T1, 10/12/2026:** trechos abaixo sobre times, liderança, energia, PIN e telemetria são históricos e estão descontinuados. A regra vigente desta branch está no [contexto atual](../CONTEXTO-ATUAL.md). CLT/PJ, calendário, índice de 7% e novos avisos são tarefas posteriores.
+
 Revisão de contexto: 04/10/2026. Base de código conferida: CEP-API `b36c6e149b42253b44860d98c6ffe44f98c53dd6`. Esta revisão preserva os IDs da visão original e incorpora as regras aprovadas em 29/09 e os contratos de energia. Descreve implementação e requisitos futuros separadamente; não comprova versão implantada, homologação das fontes ou funcionamento em uma máquina Windows.
 
 O [contrato de análises e notificações](contrato-analises-notificacoes.md) registra as regras aprovadas. O [contexto atual da API](../CONTEXTO-ATUAL.md) e os contratos especializados descrevem como foram implementadas. [Decisões e pendências](../DECISOES-PENDENCIAS.md) conserva o que ainda exige definição ou validação. Para alterar comportamento, consulte o código e o OpenAPI da base de entrega.

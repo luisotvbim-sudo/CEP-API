@@ -22,12 +22,12 @@ Todas as rotas abaixo usam prefixo `/api/v1` e autenticação. O OpenAPI gerado 
 | `GET /organization/time-control/notification-dispatches/preview` | Administrador no escopo; devolve período, corte e quantidade elegível, sem enviar. |
 | `POST /organization/time-control/notification-dispatches` | Administrador no escopo; mensagem, `userId` ou null para todos, período daily/weekly/sprint, `requestId`. HTTP 202 significa fila persistida. |
 | `GET /organization/time-control/notification-dispatches` | Histórico paginado do escopo, estado, quantidade e falha de fonte. |
-| `GET /organization/time-control/analyses` | Relatórios persistidos com escopo atual de pessoa/time/organização; filtros de pessoa, período, dia e ocorrência. Não gera uma nova consulta externa. |
+| `GET /organization/time-control/analyses` | Relatórios persistidos com escopo de pessoa/organização; filtros de pessoa, período, dia e ocorrência. Não gera uma nova consulta externa. |
 | `GET /me/notifications` | Caixa individual paginada; filtros unreadOnly e pendingOnly. Pendente para entrega = ainda não entregue e não lida. |
 | `POST /me/notifications/received` | Confirma recebimento de até 100 IDs próprios; não marca leitura. |
 | `POST /me/notifications/{id}/read` | Marca somente notificação própria como lida; não resolve ocorrência. |
 
-SystemAdmin passa `organizationId` nas rotas organizacionais. “Todos” significa contas ativas associadas a identidades na organização autorizada. Membros não enviam avisos; consultam a própria caixa e os relatórios permitidos. Alterações globais, exclusões e pedidos administrativos têm auditoria.
+SystemAdmin passa `organizationId` nas rotas organizacionais. “Todos” significa contas ativas associadas a identidades na organização autorizada. Colaboradores não enviam avisos; consultam a própria caixa e os relatórios permitidos. Alterações globais, exclusões e pedidos administrativos têm auditoria.
 
 ## Processamento e proteção contra excesso
 
@@ -41,7 +41,7 @@ SystemAdmin passa `organizationId` nas rotas organizacionais. “Todos” signif
 
 ## Limites explícitos
 
-A análise ao vivo também atende a [verificação de ações de energia](power-action-check.md). As duas rotas pessoais reutilizam `FreshTimeAnalysisService` e `TimeAnalysisEngine`, sem gerar relatórios ou notificações.
+As [duas rotas transitórias de energia](power-action-check.md) retornam sempre `allowed` para ações válidas, sem consultar fontes.
 
 - O agendador recupera horários devidos do mesmo dia civil após consulta lenta ou indisponibilidade, preservando o corte original; cliente identifica atraso e agrupa popups. Habilitação/alteração da configuração global não recria horários anteriores à alteração. Execuções de dias anteriores que nunca foram enfileiradas não são reconstruídas. Notificações já geradas no servidor continuam pendentes e são recuperadas integralmente, independentemente do dia.
 - Não há calendário de feriados/férias aprovado. A restrição implementada é sábado/domingo para agendas. Envios manuais continuam disponíveis.

@@ -7,7 +7,7 @@ Entrada para retomada em qualquer computador. A base funcional da API publicada 
 1. [Contexto atual](CONTEXTO-ATUAL.md): aplicação, fluxos, código e limites.
 2. [Especificação funcional](conciliacao-horas/especificacao-funcional.md): RN/RF/CA/D, implementação e requisitos planejados.
 3. [Decisões e pendências](DECISOES-PENDENCIAS.md): definições consolidadas e lacunas.
-4. [OpenAPI](openapi-current.json): rotas/DTOs efetivos da base publicada no snapshot.
+4. [OpenAPI](openapi-current.json): rotas/DTOs efetivos desta branch.
 5. [Publicação da API em 06/10/2026](RELEASE-API-2026-10-06.md): SHA, imagem, validação e limites.
 
 ## Contratos especializados
@@ -22,10 +22,10 @@ Entrada para retomada em qualquer computador. A base funcional da API publicada 
 | Convites | [Ativação](invitation-activation.md), [convite com download MSI](convite-download-msi.md) e [reenvio](people-invitation-resend.md) |
 | Fontes/pessoas | [Importação e associação Monday/VR](workforce-admin-integration.md) |
 | Histórico | [Resumo diário importado](workforce-daily-history.md) |
-| Telemetria desktop | [Eventos estruturados, escopo, retenção e migration](desktop-telemetry.md) |
+| Telemetria desktop | [Descontinuada em T1](desktop-telemetry.md) |
 | Acompanhamento pessoal | [Consulta atual, situação, períodos e qualidade](personal-overview.md) |
 | Análises/avisos | [Regras aprovadas](conciliacao-horas/contrato-analises-notificacoes.md) e [rotas/processamento](time-notifications.md) |
-| Energia | [Decisão ao vivo](power-action-check.md) e [PIN temporário](power-admin-unlock.md) |
+| Energia | [Duas rotas transitórias](power-action-check.md); [PIN descontinuado](power-admin-unlock.md) |
 | Deploy | [Produção](../deploy/README.md), [nightly](../deploy/nightly/README.md) e [monitor](../deploy/monitoring/README.md) |
 
 Não usar este índice como comprovação de versão implantada, fontes homologadas, email entregue, jobs ativos ou aceite Windows. Cada evidência deve indicar data/base/comando/resultado da verificação.
@@ -48,4 +48,4 @@ README, especificação, contrato aprovado e especializados foram revisados para
 
 Trabalho entre API, Front/instalador e VM: [orquestrador](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR) e [fila de entregas](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/issues). Apenas referências genéricas de coordenação pertencem a este repositório; registros privados de chats/máquinas e inventário da VM permanecem no local responsável.
 
-- [Resumo de horas da coordenação](hours-summary.md): contrato do consolidado por organização, time e pessoa.
+- [Resumo de horas](hours-summary.md): consolidado por organização e pessoa.

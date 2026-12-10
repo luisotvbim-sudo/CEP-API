@@ -1,20 +1,19 @@
 # CEP API
 
-Backend multiempresa em ASP.NET Core 10, Identity, EF Core e PostgreSQL. Atende administração de organizações/usuários/produtos, autorização dos plugins Revit/ZWCAD e CEP Horas: integrações Monday/VR Mais, histórico, análises, notificações e decisões de energia para o desktop.
+Backend multiempresa em ASP.NET Core 10, Identity, EF Core e PostgreSQL. Atende administração de organizações/usuários/produtos, autorização dos plugins Revit/ZWCAD e CEP Horas: integrações Monday/VR Mais, histórico, análises e notificações.
 
 Comece por [AGENTS.md](AGENTS.md), [contexto atual](docs/CONTEXTO-ATUAL.md) e [índice da documentação](docs/README.md). A [especificação funcional](docs/conciliacao-horas/especificacao-funcional.md) distingue implementação da visão futura; [decisões e pendências](docs/DECISOES-PENDENCIAS.md) registra o que permanece aberto. Coordenação transversal: [CEP-ORQUESTRADOR](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR).
 
 ## Funcionamento atual
 
-A consulta de [acompanhamento pessoal](docs/personal-overview.md) retorna períodos oficiais, situação e dias de atenção, sem gerar relatórios ou autorizar energia.
+A consulta de [acompanhamento pessoal](docs/personal-overview.md) retorna períodos oficiais, situação e dias de atenção, sem gerar relatórios.
 
-- Isolamento por organização, papéis SystemAdmin/OrganizationAdmin/User e acesso de membro/líder recalculado pelos vínculos vigentes hoje.
+- Isolamento por organização: ADM (`OrganizationAdmin`) vê todas as pessoas da organização; Colaborador (`User`) vê somente a própria associação. `SystemAdmin` seleciona organização nas rotas organizacionais.
 - Login nativo com JWT RS256 e refresh rotativo; [sessão web](docs/browser-sessions.md) de até sete dias com cookie protegido de mesma origem. Revogação da família e versão de segurança são verificadas no bearer.
 - Convites sem cadastro público, [ativação sem sessão](docs/invitation-activation.md), [reenvio administrativo](docs/people-invitation-resend.md), recuperação e outbox SMTP transacional.
 - [Associação/importação](docs/workforce-admin-integration.md) por IDs Monday/VR; atualização normal de 20 dias inclusivos e inicial/full administrativa de 90 dias. Fontes falham independentemente.
 - [Histórico diário](docs/workforce-daily-history.md) importado e [motor/relatórios/notificações](docs/time-notifications.md) com corte único São Paulo, tolerância global inicial de 30 minutos e valores desconhecidos nulos. GET análises lê snapshots; não atualiza fontes.
-- [Energia](docs/power-action-check.md) decidida pela API; [PIN dedicado](docs/power-admin-unlock.md) abre liberação individual de cinco minutos. A execução Windows pertence ao CEP-FRONT.
-- [Telemetria desktop proposta](docs/desktop-telemetry.md): eventos estruturados reportados pelo cliente; implantação e ativação dependem de validação separada.
+- As duas [rotas transitórias de energia](docs/power-action-check.md) liberam ações válidas para compatibilidade com o MSI antigo. PIN e telemetria desktop foram removidos.
 - [Grants dos plugins](docs/plugin-integration.md) de no máximo 72 horas; existência deste contrato não comprova consumo pelos plugins reais.
 
 Calendário completo, workflow de justificativas/casos, ranking avançado e exportações não são capacidades completas atuais. Código, GitHub e versão implantada devem ser conferidos separadamente.
@@ -65,7 +64,7 @@ O convite dá boas-vindas ao CEP Horas pela organização e orienta ativar a con
 
 ## Contrato e pontos de código
 
-[OpenAPI atual](docs/openapi-current.json) possui 52 caminhos e 72 schemas na base revisada em 04/10/2026. Regenerar em alterações de contrato; a quantidade é evidência da revisão, não requisito fixo de produto. Controllers estão em `src/CepApi.Api/Controllers`; [contexto atual](docs/CONTEXTO-ATUAL.md) aponta serviços e motor por fluxo. Exemplos HTTP: `requests/cep-api.http`.
+[OpenAPI atual](docs/openapi-current.json) é o contrato desta branch. Controllers estão em `src/CepApi.Api/Controllers`; [contexto atual](docs/CONTEXTO-ATUAL.md) aponta serviços e motor por fluxo. Exemplos HTTP: `requests/cep-api.http`.
 
 ## Validação
 
