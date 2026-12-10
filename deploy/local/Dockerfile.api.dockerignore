@@ -1,0 +1,15 @@
+**/bin
+**/obj
+.git
+.github
+.vs
+TestResults
+artifacts
+README.md
+.local
+.env*
+**/*.pem
+**/*.key
+**/*.pfx
+**/appsettings.Local.json
+deploy/local/.secrets

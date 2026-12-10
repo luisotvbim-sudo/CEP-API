@@ -1,0 +1,13 @@
+{
+  "people": [
+    {"id":"1001","vr_id":"2001","name":"Alice Exemplo","email":"alice@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480},
+    {"id":"1002","vr_id":"2002","name":"Bruno Exemplo","email":"bruno@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":400}}},
+    {"id":"1003","vr_id":"2003","name":"Clara Exemplo","email":"clara@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":525}}},
+    {"id":"1004","vr_id":"2004","name":"Davi Exemplo","email":"davi@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":600},"-2":{"monday_minutes":360}}},
+    {"id":"1005","vr_id":"2005","name":"Eva Exemplo","email":"eva@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":null,"vr_minutes":null}}},
+    {"id":"1006","vr_id":"2006","name":"Fabio Exemplo","email":"fabio@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"vr_minutes":null}}},
+    {"id":"1007","vr_id":"2007","name":"Gabi Exemplo","email":"gabi@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"0":{"timer_running":true}}},
+    {"id":"1008","name":"Hugo Exemplo","email":"hugo@exemplo.test","kind":"PJ","monday_minutes":480,"overrides":{"-1":{"monday_minutes":450}}},
+    {"id":"1009","name":"Iris Exemplo","email":"iris@exemplo.test","kind":"PJ","monday_minutes":480,"overrides":{"-1":{"monday_minutes":null}}}
+  ]
+}
