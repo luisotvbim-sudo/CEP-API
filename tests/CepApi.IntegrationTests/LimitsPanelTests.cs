@@ -10,6 +10,54 @@ namespace CepApi.IntegrationTests;
 public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
+    public async Task Today_pj_tasks_stop_at_cutoff_and_sum_to_day_total()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var now = DateTimeOffset.UtcNow;
+        var day = TimeAnalysisEngine.LocalDate(now);
+        if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return;
+        Guid personId;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var person = new WorkforcePerson
+            {
+                OrganizationId = admin.OrganizationId!.Value, CreatedByUserId = admin.Id,
+                DisplayName = "PJ hoje", Email = Guid.NewGuid() + "@example.test",
+                EmploymentType = EmploymentType.Pj,
+                MondayIdentity = new ExternalWorkforceIdentity
+                {
+                    OrganizationId = admin.OrganizationId.Value, Source = ExternalWorkforceSource.Monday,
+                    DisplayName = "PJ hoje", ExternalId = Guid.NewGuid().ToString("N")
+                }
+            };
+            db.Add(person);
+            personId = person.Id;
+            foreach (var start in new[] { now.AddMinutes(-30), now.AddMinutes(30) })
+                db.Add(new WorkforceTimeRecord
+                {
+                    OrganizationId = person.OrganizationId, ExternalIdentity = person.MondayIdentity,
+                    Source = ExternalWorkforceSource.Monday, ExternalKey = Guid.NewGuid().ToString("N"),
+                    WorkDate = day, State = "closed", StartedAt = start, EndedAt = start.AddHours(1),
+                    DurationSeconds = 3600
+                });
+            await db.SaveChangesAsync(ct);
+        }
+        using var client = fixture.Client();
+        var token = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        var detail = (await client.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            $"/api/v1/organization/time-control/limits-panel/{personId}/days?from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}",
+            SecurityFixture.Json, ct))!;
+        var today = Assert.Single(detail.Days);
+        var task = Assert.Single(today.MondayTasks);
+        Assert.True(task.Running);
+        Assert.Equal(today.MondaySeconds, today.MondayTasks.Sum(x => x.DurationSeconds));
+        Assert.InRange(today.MondaySeconds!.Value, 1800, 1900);
+    }
+
+    [Fact]
     public async Task Empty_closed_clt_day_is_rest_in_panel_detail_and_personal_days()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -39,6 +87,21 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         using var adminClient = fixture.Client();
         var adminToken = await fixture.LoginAsync(adminClient, admin.Email!);
         adminClient.DefaultRequestHeaders.Authorization = new("Bearer", adminToken.AccessToken);
+        var unknown = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            $"/api/v1/organization/time-control/limits-panel/{personId}/days?{range}", SecurityFixture.Json, ct))!;
+        Assert.Equal("incomplete", Assert.Single(unknown.Days).Status);
+        Assert.Null(Assert.Single(unknown.Days).VrSeconds);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.WorkforceSyncPersonCoverages.Add(new WorkforceSyncPersonCoverage
+            {
+                OrganizationId = admin.OrganizationId!.Value, WorkforcePersonId = personId,
+                Source = ExternalWorkforceSource.VrMais, CoverageFrom = day, CoverageTo = day,
+                CompletedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+        }
         var panel = (await adminClient.GetFromJsonAsync<LimitsPanelResponse>(
             $"/api/v1/organization/time-control/limits-panel?type=clt&{range}", SecurityFixture.Json, ct))!;
         var row = Assert.Single(panel.People);
@@ -53,12 +116,13 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         Assert.Equal("folga", rest.Status);
         Assert.False(rest.Counted);
         Assert.Null(rest.DeltaSeconds);
+        Assert.Equal(0, rest.VrSeconds);
         var preview = (await (await adminClient.PostAsJsonAsync(
             "/api/v1/organization/time-control/notification-dispatches/panel-preview",
             new PanelNotificationRequest(Guid.Empty, EmploymentType.Clt, day, day, personId, "divergencia", null),
             SecurityFixture.Json, ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, ct))!;
         Assert.Equal(0, preview.RecipientCount);
-        Assert.Equal(0, preview.ExcludedCount);
+        Assert.Equal("sem_problema", Assert.Single(preview.Excluded).Reason);
 
         using var memberClient = fixture.Client();
         var memberToken = await fixture.LoginAsync(memberClient, member.Email!);
@@ -264,7 +328,14 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             personId = person.Id;
             AddDay(person, first, 6, 8);
             AddDay(person, second, 10, 8);
-            AddDay(Person(unassigned.Id, "unassigned", org), first, 2, null);
+            var unassignedPerson = Person(unassigned.Id, "unassigned", org);
+            AddDay(unassignedPerson, first, 2, null);
+            db.WorkforceSyncPersonCoverages.Add(new WorkforceSyncPersonCoverage
+            {
+                OrganizationId = org, WorkforcePersonId = unassignedPerson.Id,
+                Source = ExternalWorkforceSource.VrMais, CoverageFrom = first, CoverageTo = first,
+                CompletedAt = DateTimeOffset.UtcNow
+            });
             AddDay(Person(outsider.Id, "outside", outsider.OrganizationId!.Value), first, 8, 8);
 
             await db.SaveChangesAsync(ct);

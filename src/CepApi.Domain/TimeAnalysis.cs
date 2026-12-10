@@ -51,23 +51,24 @@ public static class TimeAnalysisEngine
     public static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(DateOnly from, DateOnly to,
         DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records,
         EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
-        TimeAnalysisRules? rules = null, bool useStoredToday = false)
+        TimeAnalysisRules? rules = null, bool useStoredToday = false,
+        Func<DateOnly, bool>? vrCovered = null)
     {
         var today = LocalDate(now);
         ValidateRange(from, to, today);
-        return SummarizeImportedDays(DatesInRange(from, to), now, toleranceMinutes, records, today, employmentType, holidays, rules, useStoredToday);
+        return SummarizeImportedDays(DatesInRange(from, to), now, toleranceMinutes, records, today, employmentType, holidays, rules, useStoredToday, vrCovered);
     }
 
     public static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(IEnumerable<DateOnly> dates,
         DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records,
         EmploymentType employmentType = EmploymentType.Clt, IEnumerable<TimeHoliday>? holidays = null,
         TimeAnalysisRules? rules = null) =>
-        SummarizeImportedDays(dates.Distinct().Order(), now, toleranceMinutes, records, LocalDate(now), employmentType, holidays, rules, false);
+        SummarizeImportedDays(dates.Distinct().Order(), now, toleranceMinutes, records, LocalDate(now), employmentType, holidays, rules, false, null);
 
     private static IReadOnlyList<TimeAnalysisDay> SummarizeImportedDays(IEnumerable<DateOnly> dates,
         DateTimeOffset now, int toleranceMinutes, IEnumerable<WorkforceTimeRecord> records, DateOnly today,
         EmploymentType employmentType, IEnumerable<TimeHoliday>? holidays, TimeAnalysisRules? rules,
-        bool useStoredToday)
+        bool useStoredToday, Func<DateOnly, bool>? vrCovered)
     {
         rules = (rules ?? new(toleranceMinutes)) with { ToleranceMinutes = toleranceMinutes };
         var selected = dates.Where(IsWeekday).Where(day =>
@@ -81,23 +82,27 @@ public static class TimeAnalysisEngine
         var input = records.Where(x => !x.IsRemoved).ToArray();
         var byDay = input.ToLookup(x => x.WorkDate);
         return AnalyzeDays(observed, now, today, rules, input, true, employmentType)
-            .Select(day => AsImportedDay(day, byDay[day.Day], employmentType, rules, useStoredToday)).Concat(future).ToArray();
+            .Select(day => AsImportedDay(day, byDay[day.Day], employmentType, rules, useStoredToday, vrCovered)).Concat(future).ToArray();
     }
 
     private static TimeAnalysisDay AsImportedDay(TimeAnalysisDay result, IEnumerable<WorkforceTimeRecord> records,
-        EmploymentType employmentType, TimeAnalysisRules rules, bool useStoredToday)
+        EmploymentType employmentType, TimeAnalysisRules rules, bool useStoredToday,
+        Func<DateOnly, bool>? vrCovered)
     {
         var mondayRows = records.Where(x => x.Source == ExternalWorkforceSource.Monday).ToArray();
         var vrRows = records.Where(x => x.Source == ExternalWorkforceSource.VrMais).ToArray();
         var monday = mondayRows.Length == 0 ? 0 : mondayRows.Any(x => x.DurationSeconds is null or < 0 ||
             x.EndedAt is null || x.State == "running") ? null : result.MondaySeconds;
         // Today's punches are a stored snapshot: never infer work after their last import.
-        var vr = employmentType == EmploymentType.Pj ? null : result.Partial
+        var vr = employmentType == EmploymentType.Pj ? null : vrRows.Length == 0
+            ? vrCovered is null || vrCovered(result.Day) ? 0 : (long?)null : result.Partial
             ? useStoredToday && vrRows.Length == 1 && vrRows[0].DurationSeconds is >= 0
                 ? vrRows[0].DurationSeconds : null
             : result.VrSeconds;
         if (vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
         var issues = result.Issues.Where(x => x is not ("above_tolerance" or "incomplete")).ToHashSet();
+        if (employmentType == EmploymentType.Clt && vrRows.Length == 0 && vrCovered is not null && !vrCovered(result.Day))
+            issues.Add("incomplete");
         if (monday is null || employmentType == EmploymentType.Clt && vrRows.Any() && vr is null) issues.Add("incomplete");
         return Classify(result.Day, vr, monday, result.Partial, issues, employmentType, rules,
             mondayRows.Length > 0, vrRows.Any());

@@ -6,10 +6,10 @@ Os dias são todos os dias úteis do intervalo, em ordem crescente, exceto feria
 
 `TimeAnalysisEngine.SummarizeImportedDays` prepara os registros de cada pessoa uma vez e calcula apenas as datas selecionadas. O histórico e o resumo de horas reutilizam o cálculo diário. A resposta traz durações em segundos, diferença Monday − VR, indicação de dia parcial e motivos de indisponibilidade com base nos registros importados.
 
-- CLT sem nada nas duas fontes é `folga`; com VR sem Monday conta Monday zero. Com Monday sem VR é `sem_ponto`, fora do índice.
+- CLT em dia encerrado sem nada nas duas fontes é `folga` somente quando a cobertura individual VR inclui a data; sem cobertura é `incomplete`, com VR desconhecido. Com VR sem Monday conta Monday zero. Com Monday sem batida VR coberta é `sem_ponto`, fora do índice.
 - PJ sem Monday é `dia_morto`, contado como zero frente à meta de 8h. A seleção PJ real depende da junção T2.
 - Duração nula/negativa e cronômetro aberto impedem total Monday; não se prolonga timer importado até o instante da consulta.
-- VR ausente com Monday produz `sem_ponto`; VR múltiplo ou inconsistente permanece desconhecido; batidas ímpares preservam o motivo do motor.
+- VR sem batida coberta com Monday produz `sem_ponto`; sem cobertura produz `incomplete`. VR múltiplo ou inconsistente permanece desconhecido; batidas ímpares preservam o motivo do motor.
 - No dia corrente, a jornada VR fica nula, sem estimar atividade após a importação. Datas futuras ficam parciais com totais nulos.
 - Zero explicitamente válido permanece zero; diferença preserva segundos e sinal.
 - Tolerância usa a configuração global atual. Não altera relatórios persistidos anteriormente.

@@ -67,6 +67,8 @@ public sealed class TimeNotificationDispatch
     public DateTimeOffset? CompletedAt { get; set; }
     public int RecipientCount { get; set; }
     public string ExcludedJson { get; set; } = "[]";
+    public Guid? PanelPersonId { get; set; }
+    public string? PanelCriterion { get; set; }
     public string? ErrorCode { get; set; }
 }
 

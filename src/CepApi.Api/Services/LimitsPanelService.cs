@@ -37,6 +37,7 @@ public sealed class LimitsPanelService(AppDbContext db)
                 personIds.Contains(x.WorkforcePersonId.Value) && x.AcceptedAt == null && x.RevokedAt == null)
             .Select(x => x.WorkforcePersonId!.Value).ToListAsync(ct)).ToHashSet();
         var records = await Records(organizationId, people, from, to, ct);
+        var coverage = await VrCoverage(organizationId, people, from, to, ct);
         var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
         var result = new List<PanelNoticeCandidate>();
         var excluded = new List<PanelNoticeExcludedItem>();
@@ -48,19 +49,31 @@ public sealed class LimitsPanelService(AppDbContext db)
             var personRecords = byIdentity[person.MondayIdentityId].Concat(
                 person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []);
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
-                personRecords, type, holidays, settings.Rules(), useStoredToday: true);
+                personRecords, type, holidays, settings.Rules(), useStoredToday: true,
+                vrCovered: Covered(coverage, person.Id));
             var total = TimeAnalysisEngine.Aggregate(from, to, now, settings.Rules(), days);
-            if (!personId.HasValue && !(criterion == "saldo" ? Math.Abs(total.SaldoPercentual ?? 0) > settings.LimiteIndice :
-                total.AcimaDivergencia)) continue;
             if (reason is not null && personId.HasValue)
             {
                 excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName, reason));
                 continue;
             }
+            var withinIndex = !(criterion == "saldo" ? Math.Abs(total.SaldoPercentual ?? 0) > settings.LimiteIndice :
+                total.AcimaDivergencia);
+            if (personId.HasValue && withinIndex)
+            {
+                excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName,
+                    total.BaseSeconds > 0 ? "dentro_do_indice" : "sem_problema"));
+                continue;
+            }
+            if (!personId.HasValue && withinIndex) continue;
             var rules = type == EmploymentType.Pj ? settings.Rules() with
                 { PjWeeklyHours = days.Count * settings.PjDailyHours } : settings.Rules();
             var message = TimeNoticeMessage.Create(total, type, null, rules);
-            if (message is null) continue;
+            if (message is null)
+            {
+                if (personId.HasValue) excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName, "sem_problema"));
+                continue;
+            }
             if (reason is not null)
             {
                 excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName, reason));
@@ -92,6 +105,7 @@ public sealed class LimitsPanelService(AppDbContext db)
         var people = (await ActivePeople(organizationId).ToListAsync(cancellationToken))
             .Where(x => EmploymentTypeResolver.Resolve(x) == type).ToArray();
         var records = await Records(organizationId, people, from, to, cancellationToken);
+        var coverage = await VrCoverage(organizationId, people, from, to, cancellationToken);
         var justifications = await Justifications(people, from, to, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -103,7 +117,8 @@ public sealed class LimitsPanelService(AppDbContext db)
                     person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []),
                 justifications.Where(x => x.WorkforcePersonId == person.Id), now);
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
-                personRecords, type, holidays, settings.Rules(), useStoredToday: true);
+                personRecords, type, holidays, settings.Rules(), useStoredToday: true,
+                vrCovered: Covered(coverage, person.Id));
             var total = TimeAnalysisEngine.Aggregate(from, to, now, settings.Rules(), days);
             return new LimitsPanelPersonResponse(person.Id, person.DisplayName, total.MondaySeconds,
                 type == EmploymentType.Clt ? total.VrSeconds : null,
@@ -130,20 +145,28 @@ public sealed class LimitsPanelService(AppDbContext db)
         var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(cancellationToken);
         var holidays = await Holidays(from, to, cancellationToken);
         var records = await Records(organizationId, [person], from, to, cancellationToken);
+        var coverage = await VrCoverage(organizationId, [person], from, to, cancellationToken);
         var justifications = await Justifications([person], from, to, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         var type = EmploymentTypeResolver.Resolve(person);
         var effective = EffectiveRecords(person, records, justifications, now);
         var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
-            effective, type, holidays, settings.Rules(), useStoredToday: true);
+            effective, type, holidays, settings.Rules(), useStoredToday: true,
+            vrCovered: Covered(coverage, person.Id));
         var byDay = records.ToLookup(x => x.WorkDate);
         return new(person.Id, person.DisplayName, type, from, to,
             records.Count == 0 ? null : records.Max(x => x.LastSyncedAt), days.Select(day =>
             {
                 var dayRecords = byDay[day.Day];
-                var tasks = dayRecords.Where(x => x.Source == ExternalWorkforceSource.Monday)
-                    .OrderBy(x => x.StartedAt).Select(x => new LimitsPanelMondayTask(x.Title,
-                        x.DurationSeconds, x.StartedAt, x.EndedAt, x.State == "running")).ToArray();
+                var tasks = dayRecords.Where(x => x.Source == ExternalWorkforceSource.Monday &&
+                        x.StartedAt <= now && x.EndedAt != null)
+                    .OrderBy(x => x.StartedAt).Select(x =>
+                    {
+                        var end = x.EndedAt < now ? x.EndedAt : now;
+                        return new LimitsPanelMondayTask(x.Title,
+                            (int)Math.Max(0, (end!.Value - x.StartedAt!.Value).TotalSeconds),
+                            x.StartedAt, end, x.State == "running" || x.EndedAt > now);
+                    }).ToArray();
                 return new LimitsPanelDayResponse(day.Day, day.Status, day.Partial, day.Counted,
                     day.MondaySeconds, day.VrSeconds, type == EmploymentType.Pj ? day.BaseSeconds : null,
                     day.DeltaSeconds, day.Issues, tasks,
@@ -168,12 +191,13 @@ public sealed class LimitsPanelService(AppDbContext db)
         var weekTo = TimeAnalysisEngine.LocalDate(now);
         var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(ct);
         var records = await Records(organizationId, [person], weekFrom, weekTo, ct);
+        var coverage = await VrCoverage(organizationId, [person], weekFrom, weekTo, ct);
         var justifications = await Justifications([person], weekFrom, weekTo, ct);
         var holidays = await Holidays(weekFrom, weekTo, ct);
         var effective = EffectiveRecords(person, records, justifications, now);
         var days = TimeAnalysisEngine.SummarizeImportedDays(weekFrom, weekTo, now,
             settings.ToleranceMinutes, effective, EmploymentTypeResolver.Resolve(person), holidays,
-            settings.Rules(), useStoredToday: true);
+            settings.Rules(), useStoredToday: true, vrCovered: Covered(coverage, person.Id));
         var week = TimeAnalysisEngine.Aggregate(weekFrom, weekTo, now, settings.Rules(), days);
         var type = EmploymentTypeResolver.Resolve(person);
         return new(person.Id, detail.Type, from, to, detail.AtualizadoEm,
@@ -216,6 +240,18 @@ public sealed class LimitsPanelService(AppDbContext db)
             (mondayIds.Contains(x.ExternalIdentityId) || vrIds.Contains(x.ExternalIdentityId)))
             .ToListAsync(ct);
     }
+
+    private Task<List<WorkforceSyncPersonCoverage>> VrCoverage(Guid organizationId, WorkforcePerson[] people,
+        DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var ids = people.Select(x => x.Id).ToArray();
+        return db.WorkforceSyncPersonCoverages.AsNoTracking().Where(x => x.OrganizationId == organizationId &&
+            ids.Contains(x.WorkforcePersonId) && x.Source == ExternalWorkforceSource.VrMais &&
+            x.CoverageFrom <= to && x.CoverageTo >= from).ToListAsync(ct);
+    }
+
+    private static Func<DateOnly, bool> Covered(IReadOnlyList<WorkforceSyncPersonCoverage> coverage, Guid personId) =>
+        day => coverage.Any(x => x.WorkforcePersonId == personId && x.CoverageFrom <= day && x.CoverageTo >= day);
 
     private static IReadOnlyList<TimeOnly>? Punches(string? json)
     {

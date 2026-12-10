@@ -55,6 +55,7 @@ internal static class TimeNotificationModel
             e.Property(x => x.ErrorCode).HasMaxLength(100);
             e.Property(x => x.Period).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.PanelCriterion).HasMaxLength(30);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
             e.HasIndex(x => new { x.OrganizationId, x.DeduplicationKey }).IsUnique();
             e.HasIndex(x => new { x.Status, x.CreatedAt });

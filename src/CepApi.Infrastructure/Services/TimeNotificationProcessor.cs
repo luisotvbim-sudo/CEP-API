@@ -155,14 +155,15 @@ public sealed class TimeNotificationProcessor(AppDbContext db, IClock clock, Fre
             db.Add(report);
             var result = TimeAnalysisEngine.Aggregate(window.From, window.To, window.Cutoff, rules, analysis.Days);
             var outcome = TimeNoticeMessage.Create(result, EmploymentTypeResolver.Resolve(person), dispatch.Kind, rules);
-            if (dispatch.ReportOnly || outcome is null) continue;
+            if (dispatch.ReportOnly || outcome is null && dispatch.ActorUserId is null) continue;
             db.Add(new TimeNotification
             {
                 OrganizationId = person.OrganizationId,
                 UserId = person.UserId.Value,
                 Report = report,
                 ReportId = report.Id,
-                Message = outcome,
+                Message = dispatch.ActorUserId.HasValue && dispatch.ScheduleId is null
+                    ? dispatch.Message : outcome!,
                 CreatedAt = clock.UtcNow
             });
             dispatch.RecipientCount++;
