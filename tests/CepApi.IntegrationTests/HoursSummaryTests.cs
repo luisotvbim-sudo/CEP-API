@@ -10,7 +10,7 @@ namespace CepApi.IntegrationTests;
 public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
-    public async Task Current_team_uses_only_assignment_days_and_organization_does_not_duplicate_people()
+    public async Task Organization_summary_includes_each_person_once_and_excludes_other_organizations()
     {
         var ct = TestContext.Current.CancellationToken;
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
@@ -21,7 +21,7 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
         var today = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
         var first = today.AddDays(-2);
         var second = today.AddDays(-1);
-        Guid personId, teamId;
+        Guid personId;
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -59,21 +59,6 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
             AddDay(Person(unassigned.Id, "unassigned", org), first, 2, null);
             AddDay(Person(outsider.Id, "outside", outsider.OrganizationId!.Value), first, 8, 8);
 
-            var team = new WorkforceTeam { OrganizationId = org, Name = "New", NormalizedName = "NEW" };
-            var secondTeam = new WorkforceTeam { OrganizationId = org, Name = "Also", NormalizedName = "ALSO" };
-            var previous = new WorkforceTeam { OrganizationId = org, Name = "Previous", NormalizedName = "PREVIOUS" };
-            db.AddRange(team, secondTeam, previous);
-            teamId = team.Id;
-            foreach (var t in new[] { team, secondTeam, previous })
-                db.Add(new TeamAssignment
-                {
-                    Team = t, UserId = member.Id, Role = TeamAssignmentRole.Member,
-                    EffectiveFrom = t == previous ? first : second,
-                    EffectiveTo = t == previous ? first : null, CreatedByUserId = admin.Id
-                });
-            // Two roles in the same team must not add the same day twice.
-            db.Add(new TeamAssignment { Team = team, UserId = member.Id, Role = TeamAssignmentRole.Manager,
-                EffectiveFrom = second, CreatedByUserId = admin.Id });
             await db.SaveChangesAsync(ct);
         }
 
@@ -96,26 +81,12 @@ public sealed class HoursSummaryTests(SecurityFixture fixture) : IClassFixture<S
         Assert.Equal(0, result.Organization.DeltaSeconds);
         Assert.Equal(2, result.Organization.ComparableDays);
         Assert.Equal(4, result.Organization.PersonDays);
-        Assert.All(result.Teams.Where(t => t.Name != "Previous"), t => Assert.Equal(6 * 3600, t.Totals.MondaySeconds));
-        Assert.Equal(second, Assert.Single(Assert.Single(result.Teams.Single(x => x.Id == teamId).Members).Days));
-        Assert.Empty(result.Teams.Single(x => x.Name == "Previous").Members);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route + "&organizationId=" + outsider.OrganizationId, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(
             $"/api/v1/organization/time-control/hours-summary?from={today.AddDays(-90):yyyy-MM-dd}&to={today:yyyy-MM-dd}", ct)).StatusCode);
 
-        string TeamRoute(Guid id) =>
-            $"/api/v1/organization/time-control/teams/{id}/hours-summary?from={first:yyyy-MM-dd}&to={second:yyyy-MM-dd}";
         tokens = await fixture.LoginAsync(client, member.Email!);
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
-        var teamResult = (await client.GetFromJsonAsync<HoursTeamSummaryResponse>(TeamRoute(teamId), SecurityFixture.Json, ct))!;
-        Assert.Equal(teamId, teamResult.Team.Id);
-        var teamPerson = Assert.Single(teamResult.People);
-        Assert.Equal(personId, teamPerson.Id);
-        Assert.Equal(second, Assert.Single(teamPerson.Days).Day);
-        Assert.Equal(6 * 3600, teamPerson.Totals.MondaySeconds);
-        var otherTeamId = result.Teams.Single(x => x.Name == "Also").Id;
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(TeamRoute(otherTeamId), ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(TeamRoute(teamId) + "&organizationId=" + outsider.OrganizationId, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route, ct)).StatusCode);
     }
 }

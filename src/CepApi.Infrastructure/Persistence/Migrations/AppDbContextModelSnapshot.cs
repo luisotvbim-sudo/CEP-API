@@ -82,69 +82,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_events", (string)null);
                 });
 
-            modelBuilder.Entity("CepApi.Domain.DesktopTelemetryEvent", b =>
-                {
-                    b.Property<Guid>("OrganizationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("EventId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Action")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("AppVersion")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<string>("ErrorCode")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<Guid>("InstallationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("OccurredAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("OperationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Outcome")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("Phase")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
-
-                    b.Property<DateTimeOffset>("ReceivedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("OrganizationId", "UserId", "EventId");
-
-                    b.HasIndex("ReceivedAt");
-
-                    b.HasIndex("UserId");
-
-                    b.HasIndex("OrganizationId", "ReceivedAt");
-
-                    b.ToTable("desktop_telemetry_events", "time_control");
-                });
-
             modelBuilder.Entity("CepApi.Domain.EmailOutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -354,65 +291,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.ToTable("password_resets", (string)null);
                 });
 
-            modelBuilder.Entity("CepApi.Domain.PowerActionOverride", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("GrantedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("OrganizationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("PinVersion")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("RecipientSecurityVersion")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.HasKey("UserId");
-
-                    b.HasIndex("OrganizationId", "ExpiresAt");
-
-                    b.ToTable("power_action_overrides", "time_control", t =>
-                        {
-                            t.HasCheckConstraint("ck_power_override_duration", "\"ExpiresAt\" = \"GrantedAt\" + INTERVAL '5 minutes'");
-                        });
-                });
-
-            modelBuilder.Entity("CepApi.Domain.PowerPinConfiguration", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("PinHash")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("Version")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("power_pin_configuration", "time_control", t =>
-                        {
-                            t.HasCheckConstraint("ck_power_pin_singleton", "\"Id\" = 1");
-                        });
-                });
-
             modelBuilder.Entity("CepApi.Domain.ProductAccess", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -491,47 +369,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId", "FamilyId");
 
                     b.ToTable("refresh_sessions", (string)null);
-                });
-
-            modelBuilder.Entity("CepApi.Domain.TeamAssignment", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("CreatedByUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateOnly>("EffectiveFrom")
-                        .HasColumnType("date");
-
-                    b.Property<DateOnly?>("EffectiveTo")
-                        .HasColumnType("date");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<Guid>("TeamId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId", "EffectiveFrom", "EffectiveTo");
-
-                    b.HasIndex("TeamId", "UserId", "Role", "EffectiveFrom");
-
-                    b.ToTable("team_assignments", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_team_assignments_effective_period", "\"EffectiveTo\" IS NULL OR \"EffectiveTo\" >= \"EffectiveFrom\"");
-                        });
                 });
 
             modelBuilder.Entity("CepApi.Domain.TimeAnalysisReport", b =>
@@ -982,42 +819,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.ToTable("workforce_sync_source_runs", (string)null);
                 });
 
-            modelBuilder.Entity("CepApi.Domain.WorkforceTeam", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<string>("NormalizedName")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<Guid>("OrganizationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OrganizationId", "NormalizedName")
-                        .IsUnique();
-
-                    b.ToTable("workforce_teams", (string)null);
-                });
-
             modelBuilder.Entity("CepApi.Domain.WorkforceTimeRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1308,21 +1109,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", (string)null);
                 });
 
-            modelBuilder.Entity("CepApi.Domain.DesktopTelemetryEvent", b =>
-                {
-                    b.HasOne("CepApi.Domain.Organization", null)
-                        .WithMany()
-                        .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("CepApi.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("CepApi.Domain.ExternalWorkforceIdentity", b =>
                 {
                     b.HasOne("CepApi.Domain.Organization", "Organization")
@@ -1361,21 +1147,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("CepApi.Domain.PowerActionOverride", b =>
-                {
-                    b.HasOne("CepApi.Domain.Organization", null)
-                        .WithMany()
-                        .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("CepApi.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("CepApi.Domain.ProductAccess", b =>
                 {
                     b.HasOne("CepApi.Infrastructure.Identity.ApplicationUser", null)
@@ -1392,23 +1163,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("CepApi.Domain.TeamAssignment", b =>
-                {
-                    b.HasOne("CepApi.Domain.WorkforceTeam", "Team")
-                        .WithMany("Assignments")
-                        .HasForeignKey("TeamId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("CepApi.Infrastructure.Identity.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Team");
                 });
 
             modelBuilder.Entity("CepApi.Domain.TimeAnalysisReport", b =>
@@ -1512,17 +1266,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                     b.Navigation("Batch");
                 });
 
-            modelBuilder.Entity("CepApi.Domain.WorkforceTeam", b =>
-                {
-                    b.HasOne("CepApi.Domain.Organization", "Organization")
-                        .WithMany()
-                        .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Organization");
-                });
-
             modelBuilder.Entity("CepApi.Domain.WorkforceTimeRecord", b =>
                 {
                     b.HasOne("CepApi.Domain.ExternalWorkforceIdentity", "ExternalIdentity")
@@ -1606,11 +1349,6 @@ namespace CepApi.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CepApi.Domain.WorkforceSyncBatch", b =>
                 {
                     b.Navigation("Sources");
-                });
-
-            modelBuilder.Entity("CepApi.Domain.WorkforceTeam", b =>
-                {
-                    b.Navigation("Assignments");
                 });
 
             modelBuilder.Entity("CepApi.Infrastructure.Identity.ApplicationUser", b =>

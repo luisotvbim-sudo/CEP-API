@@ -36,7 +36,6 @@ public sealed class WorkforcePeopleController(
             .Where(x => x.OrganizationId == scopedOrganizationId);
         if (!access.HasFullAccess)
         {
-            // A person's own association remains readable without a current team assignment.
             var visibleUserIds = access.VisibleUserIds.Append(CurrentUserId).Distinct().ToArray();
             query = query.Where(x => x.UserId != null && visibleUserIds.Contains(x.UserId.Value));
         }

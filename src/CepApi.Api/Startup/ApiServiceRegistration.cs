@@ -17,11 +17,9 @@ internal static class ApiServiceRegistration
         builder.Services.AddExceptionHandler<ApiExceptionHandler>();
         builder.Services.AddScoped<AuthenticationSessionService>();
         builder.Services.AddScoped<CredentialAuthenticationService>();
-        builder.Services.AddScoped<PowerActionUnlockService>();
         builder.Services.AddScoped<RefreshTokenSessionService>();
         builder.Services.AddScoped<InvitationService>();
         builder.Services.AddScoped<WebSessionCookie>();
-        builder.Services.AddHostedService<DesktopTelemetryRetentionService>();
         builder.Services.AddScoped<OrganizationScopeService>();
         builder.Services.AddScoped<TimeControlAccessService>();
         builder.Services.AddScoped<HoursSummaryService>();

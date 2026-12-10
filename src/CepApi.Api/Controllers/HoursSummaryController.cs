@@ -25,23 +25,6 @@ public sealed class HoursSummaryController(HoursSummaryService summary, IClock c
         return Ok(await summary.ReadAsync(ScopedOrganizationId, from, to, now, cancellationToken));
     }
 
-    [HttpGet("/api/v1/organization/time-control/teams/{teamId:guid}/hours-summary")]
-    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)},{nameof(UserRole.User)}")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [ProducesResponseType(typeof(HoursTeamSummaryResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<HoursTeamSummaryResponse>> GetTeam(Guid teamId, [FromQuery] DateOnly from,
-        [FromQuery] DateOnly to, [FromQuery] Guid? organizationId = null, CancellationToken cancellationToken = default)
-    {
-        var now = clock.UtcNow;
-        if (InvalidPeriod(from, to, now) is { } invalid) return invalid;
-        var team = await summary.ReadTeamAsync(ScopedOrganizationId, teamId,
-            CurrentRole == UserRole.User ? CurrentUserId : null, from, to, now, cancellationToken);
-        if (team is null) return ApiProblem(404, "Team not found.", "team_not_found");
-        return Ok(team);
-    }
-
     private ObjectResult? InvalidPeriod(DateOnly from, DateOnly to, DateTimeOffset now)
     {
         if (from == default || to < from || to > TimeAnalysisEngine.LocalDate(now))
