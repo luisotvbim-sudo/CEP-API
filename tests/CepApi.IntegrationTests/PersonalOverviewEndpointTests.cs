@@ -66,7 +66,6 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await db.Set<TimeNotification>().AnyAsync(item => item.UserId == owner.Id, Ct));
         Assert.False(await db.Set<TimeAnalysisReport>().AnyAsync(item => item.UserId == owner.Id, Ct));
-        Assert.False(await db.Set<PowerActionOverride>().AnyAsync(item => item.UserId == owner.Id, Ct));
         Assert.False(await db.WorkforceTimeRecords.AnyAsync(item => item.OrganizationId == owner.OrganizationId, Ct));
     }
 

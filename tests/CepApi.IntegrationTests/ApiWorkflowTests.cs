@@ -205,12 +205,6 @@ public sealed class ApiWorkflowTests
             "/api/v1/organization/time-control/synchronizations", null, cancellationToken)).StatusCode);
 
         UseToken(client, adminTokens.AccessToken);
-        var createTeam = await client.PostAsJsonAsync("/api/v1/organization/time-control/teams",
-            new CreateWorkforceTeamRequest("Projetos"), cancellationToken);
-        Assert.Equal(HttpStatusCode.Created, createTeam.StatusCode);
-        var team = (await createTeam.Content.ReadFromJsonAsync<WorkforceTeamResponse>(Json, cancellationToken))!;
-        Assert.Equal("Projetos", team.Name);
-
         var outsideScope = await SeedWorkforcePersonAsync(
             factory.Services, createdOrganization.Id, cancellationToken);
         var coordinatorSync = await client.PostAsync(
@@ -233,111 +227,6 @@ public sealed class ApiWorkflowTests
             mondayRecord.WorkDate = historyDay.AddDays(-30);
             await db.SaveChangesAsync(cancellationToken);
         }
-        var createOtherTeam = await client.PostAsJsonAsync("/api/v1/organization/time-control/teams",
-            new CreateWorkforceTeamRequest("Outro time"), cancellationToken);
-        createOtherTeam.EnsureSuccessStatusCode();
-        var otherTeam = (await createOtherTeam.Content.ReadFromJsonAsync<WorkforceTeamResponse>(
-            Json, cancellationToken))!;
-
-        var effectiveFrom = new DateOnly(2026, 1, 1);
-        var createAssignment = await client.PostAsJsonAsync($"/api/v1/organization/time-control/teams/{team.Id}/assignments",
-            new CreateTeamAssignmentRequest(userTokens.User.Id, TeamAssignmentRole.Member, effectiveFrom, null), cancellationToken);
-        Assert.Equal(HttpStatusCode.Created, createAssignment.StatusCode);
-
-        var duplicateAssignment = await client.PostAsJsonAsync($"/api/v1/organization/time-control/teams/{team.Id}/assignments",
-            new CreateTeamAssignmentRequest(userTokens.User.Id, TeamAssignmentRole.Member, effectiveFrom, null), cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, duplicateAssignment.StatusCode);
-
-        var overlappingAssignment = await client.PostAsJsonAsync($"/api/v1/organization/time-control/teams/{team.Id}/assignments",
-            new CreateTeamAssignmentRequest(userTokens.User.Id, TeamAssignmentRole.Member, new DateOnly(2026, 2, 1), null), cancellationToken);
-        Assert.Equal(HttpStatusCode.Conflict, overlappingAssignment.StatusCode);
-
-        var createLeaderAssignment = await client.PostAsJsonAsync(
-            $"/api/v1/organization/time-control/teams/{team.Id}/assignments",
-            new CreateTeamAssignmentRequest(userTokens.User.Id, TeamAssignmentRole.Manager, effectiveFrom, null),
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.Created, createLeaderAssignment.StatusCode);
-
-        var createWorkforceMemberAssignment = await client.PostAsJsonAsync(
-            $"/api/v1/organization/time-control/teams/{team.Id}/assignments",
-            new CreateTeamAssignmentRequest(workforceTokens.User.Id, TeamAssignmentRole.Member, effectiveFrom, null),
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.Created, createWorkforceMemberAssignment.StatusCode);
-
-        var createOutsideScopeAssignment = await client.PostAsJsonAsync(
-            $"/api/v1/organization/time-control/teams/{otherTeam.Id}/assignments",
-            new CreateTeamAssignmentRequest(outsideScope.UserId, TeamAssignmentRole.Member, effectiveFrom, null),
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.Created, createOutsideScopeAssignment.StatusCode);
-
-        var assignmentsResponse = await client.GetAsync(
-            $"/api/v1/organization/time-control/teams/{team.Id}/assignments?asOf=2026-03-01", cancellationToken);
-        assignmentsResponse.EnsureSuccessStatusCode();
-        var assignments = (await assignmentsResponse.Content.ReadFromJsonAsync<TeamAssignmentResponse[]>(Json, cancellationToken))!;
-        Assert.Equal(3, assignments.Length);
-        var assignment = Assert.Single(assignments, x =>
-            x.UserId == userTokens.User.Id && x.Role == TeamAssignmentRole.Member);
-        var leaderAssignment = Assert.Single(assignments, x =>
-            x.UserId == userTokens.User.Id && x.Role == TeamAssignmentRole.Manager);
-
-        UseToken(client, userTokens.AccessToken);
-        var leaderSync = await client.PostAsync(
-            "/api/v1/organization/time-control/synchronizations", null, cancellationToken);
-        Assert.Equal(HttpStatusCode.OK, leaderSync.StatusCode);
-        var leaderSyncBatch = (await leaderSync.Content.ReadFromJsonAsync<WorkforceSyncResponse>(Json, cancellationToken))!;
-        Assert.All(leaderSyncBatch.Sources, source =>
-            Assert.Equal(source.CoverageTo!.Value.AddDays(-19), source.CoverageFrom));
-        Assert.Equal(["monday-42"], mondaySource.TimeRequests.Last().ExternalIds);
-        Assert.Equal(["vr-84"], vrSource.TimeRequests.Last().ExternalIds);
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var reassignedMonday = await db.WorkforceTimeRecords.AsNoTracking()
-                .Where(x => x.OrganizationId == createdOrganization.Id && x.Source == ExternalWorkforceSource.Monday &&
-                    x.ExternalKey.StartsWith("session:monday-42:"))
-                .Select(x => new { x.ExternalIdentityId, x.WorkDate })
-                .SingleAsync(cancellationToken);
-            Assert.Equal(mondayIdentity.Id, reassignedMonday.ExternalIdentityId);
-            Assert.Equal(historyDay, reassignedMonday.WorkDate);
-        }
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(
-            "/api/v1/organization/time-control/synchronizations/latest", cancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
-            $"/api/v1/organization/time-control/synchronizations/{synchronization.Id}", cancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(
-            "/api/v1/organization/time-control/synchronizations?full=true", null, cancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(
-            "/api/v1/organization/time-control/external-identities", cancellationToken)).StatusCode);
-        var leaderTeamsResponse = await client.GetAsync(
-            "/api/v1/organization/time-control/teams", cancellationToken);
-        leaderTeamsResponse.EnsureSuccessStatusCode();
-        Assert.Equal(team.Id, Assert.Single((await leaderTeamsResponse.Content.ReadFromJsonAsync<WorkforceTeamResponse[]>(
-            Json, cancellationToken))!).Id);
-
-        var leaderPeopleResponse = await client.GetAsync(
-            "/api/v1/organization/time-control/people", cancellationToken);
-        leaderPeopleResponse.EnsureSuccessStatusCode();
-        var leaderPeople = (await leaderPeopleResponse.Content.ReadFromJsonAsync<PagedResponse<WorkforcePersonResponse>>(
-            Json, cancellationToken))!;
-        Assert.Equal(workforcePerson.Id, Assert.Single(leaderPeople.Items).Id);
-
-        var leaderHistoryResponse = await client.GetAsync(
-            $"/api/v1/organization/time-control/history?from={historyDay:yyyy-MM-dd}&to={historyDay:yyyy-MM-dd}",
-            cancellationToken);
-        leaderHistoryResponse.EnsureSuccessStatusCode();
-        var leaderHistory = (await leaderHistoryResponse.Content.ReadFromJsonAsync<WorkforceAdminHistoryResponse>(
-            Json, cancellationToken))!;
-        Assert.Equal(workforcePerson.Id, Assert.Single(leaderHistory.People).WorkforcePersonId);
-        Assert.DoesNotContain(leaderHistory.People, x => x.WorkforcePersonId == outsideScope.PersonId);
-
-        var hiddenTeam = await client.GetAsync(
-            $"/api/v1/organization/time-control/teams/{otherTeam.Id}", cancellationToken);
-        Assert.Equal(HttpStatusCode.NotFound, hiddenTeam.StatusCode);
-        var forbiddenLeaderMutation = await client.PostAsJsonAsync(
-            "/api/v1/organization/time-control/teams", new CreateWorkforceTeamRequest("Não permitido"),
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.Forbidden, forbiddenLeaderMutation.StatusCode);
-
         UseToken(client, workforceTokens.AccessToken);
         var memberSync = await client.PostAsync(
             "/api/v1/organization/time-control/synchronizations", null, cancellationToken);
@@ -349,8 +238,6 @@ public sealed class ApiWorkflowTests
         Assert.Equal(["vr-84"], vrSource.TimeRequests.Last().ExternalIds);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(
             $"/api/v1/organization/time-control/synchronizations/{memberSyncBatch.Id}", cancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(
-            $"/api/v1/organization/time-control/synchronizations/{leaderSyncBatch.Id}", cancellationToken)).StatusCode);
         Assert.Equal(2, mondaySource.DirectoryFetchCount);
         Assert.Equal(2, vrSource.DirectoryFetchCount);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(
@@ -363,60 +250,10 @@ public sealed class ApiWorkflowTests
         var memberHistory = (await memberHistoryResponse.Content.ReadFromJsonAsync<WorkforceAdminHistoryResponse>(
             Json, cancellationToken))!;
         Assert.Equal(workforcePerson.Id, Assert.Single(memberHistory.People).WorkforcePersonId);
-        var memberTeamsResponse = await client.GetAsync(
-            "/api/v1/organization/time-control/teams", cancellationToken);
-        memberTeamsResponse.EnsureSuccessStatusCode();
-        Assert.Empty((await memberTeamsResponse.Content.ReadFromJsonAsync<WorkforceTeamResponse[]>(
-            Json, cancellationToken))!);
-        var forbiddenMemberMutation = await client.PostAsJsonAsync(
-            "/api/v1/organization/time-control/teams", new CreateWorkforceTeamRequest("Também não permitido"),
-            cancellationToken);
-        Assert.Equal(HttpStatusCode.Forbidden, forbiddenMemberMutation.StatusCode);
         var forbiddenOrganizationOverride = await client.GetAsync(
             $"/api/v1/organization/time-control/history?from={historyDay:yyyy-MM-dd}&to={historyDay:yyyy-MM-dd}&organizationId={Guid.NewGuid()}",
             cancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenOrganizationOverride.StatusCode);
-
-        UseToken(client, adminTokens.AccessToken);
-        var endAssignment = await client.PatchAsJsonAsync(
-            $"/api/v1/organization/time-control/teams/{team.Id}/assignments/{assignment.Id}/end",
-            new EndTeamAssignmentRequest(new DateOnly(2026, 6, 30)), cancellationToken);
-        endAssignment.EnsureSuccessStatusCode();
-
-        var endLeaderAssignment = await client.PatchAsJsonAsync(
-            $"/api/v1/organization/time-control/teams/{team.Id}/assignments/{leaderAssignment.Id}/end",
-            new EndTeamAssignmentRequest(new DateOnly(2026, 6, 30)), cancellationToken);
-        endLeaderAssignment.EnsureSuccessStatusCode();
-
-        var endedAssignmentsResponse = await client.GetAsync(
-            $"/api/v1/organization/time-control/teams/{team.Id}/assignments?asOf=2026-07-01", cancellationToken);
-        endedAssignmentsResponse.EnsureSuccessStatusCode();
-        var endedAssignments = (await endedAssignmentsResponse.Content.ReadFromJsonAsync<TeamAssignmentResponse[]>(Json, cancellationToken))!;
-        Assert.Equal(workforceTokens.User.Id, Assert.Single(endedAssignments).UserId);
-
-        UseToken(client, userTokens.AccessToken);
-
-        var teamsAfterLeaderAssignmentEnded = await client.GetAsync(
-            "/api/v1/organization/time-control/teams", cancellationToken);
-        teamsAfterLeaderAssignmentEnded.EnsureSuccessStatusCode();
-        Assert.Empty((await teamsAfterLeaderAssignmentEnded.Content.ReadFromJsonAsync<WorkforceTeamResponse[]>(
-            Json, cancellationToken))!);
-
-        UseToken(client, systemTokens.AccessToken);
-        var missingSystemScope = await client.GetAsync(
-            "/api/v1/organization/time-control/teams", cancellationToken);
-        Assert.Equal(HttpStatusCode.BadRequest, missingSystemScope.StatusCode);
-        var unknownSystemScope = await client.GetAsync(
-            $"/api/v1/organization/time-control/teams?organizationId={Guid.NewGuid()}", cancellationToken);
-        Assert.Equal(HttpStatusCode.NotFound, unknownSystemScope.StatusCode);
-        var systemScopedTeams = await client.GetAsync(
-            $"/api/v1/organization/time-control/teams?organizationId={createdOrganization.Id}", cancellationToken);
-        systemScopedTeams.EnsureSuccessStatusCode();
-        var allTeams = (await systemScopedTeams.Content.ReadFromJsonAsync<WorkforceTeamResponse[]>(
-            Json, cancellationToken))!;
-        Assert.Equal(2, allTeams.Length);
-        Assert.Contains(allTeams, x => x.Id == team.Id);
-        Assert.Contains(allTeams, x => x.Id == otherTeam.Id);
 
         UseToken(client, userTokens.AccessToken);
 

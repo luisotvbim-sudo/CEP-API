@@ -1,6 +1,6 @@
 # Contrato administrativo — Monday e VR Mais
 
-Este contrato cobre a etapa de descoberta, associação e convite das pessoas que usarão o CEP Horas. A atualização manual de 20 dias inclusivos pode ser solicitada por qualquer usuário autenticado da organização, limitada às pessoas do seu escopo. Reprocessamento completo, associação, convite e demais mutações administrativas exigem `OrganizationAdmin`; um `SystemAdmin` pode executá-las somente quando seleciona explicitamente a organização por `organizationId`. As consultas de pessoas e histórico também aceitam `User`: o Líder vê os membros dos times que lidera hoje e a própria associação; o Membro vê somente a própria associação. A própria associação continua acessível sem vínculo vigente com time; isso não concede acesso aos colegas.
+Este contrato cobre a etapa de descoberta, associação e convite das pessoas que usarão o CEP Horas. A atualização manual de 20 dias inclusivos pode ser solicitada por qualquer usuário autenticado da organização, limitada às pessoas do seu escopo. Reprocessamento completo, associação, convite e demais mutações administrativas exigem `OrganizationAdmin`; um `SystemAdmin` pode executá-las somente quando seleciona explicitamente a organização por `organizationId`. As consultas de pessoas e histórico também aceitam `User`: ADM vê todos da organização e Colaborador vê somente a própria associação.
 
 Para usuários da organização, o escopo vem do token e um `organizationId` diferente é rejeitado. Para `SystemAdmin`, `organizationId` é obrigatório nas rotas sob `/organization`.
 
@@ -17,7 +17,7 @@ Para usuários da organização, o escopo vem do token e um `organizationId` dif
 
 ### `POST /api/v1/organization/time-control/synchronizations`
 
-Executa a sincronização das duas fontes. Sem `full=true`, cobre hoje e os 19 dias anteriores no fuso São Paulo, totalizando 20 dias inclusivos: Membro atualiza a própria associação; Líder, sua associação e as dos membros de seus times vigentes; Coordenador, todas as pessoas associadas da organização. Um usuário sem nenhuma identidade ativa associada no escopo recebe HTTP 409 (`sync_scope_empty`). Uma organização não pode iniciar outra sincronização enquanto uma execução estiver com estado `running` (HTTP 409, `sync_already_running`).
+Executa a sincronização das duas fontes. Sem `full=true`, cobre hoje e os 19 dias anteriores no fuso São Paulo, totalizando 20 dias inclusivos: Colaborador atualiza a própria associação; ADM atualiza todas as pessoas associadas da organização. Um usuário sem nenhuma identidade ativa associada no escopo recebe HTTP 409 (`sync_scope_empty`). Uma organização não pode iniciar outra sincronização enquanto uma execução estiver com estado `running` (HTTP 409, `sync_already_running`).
 
 Os conectores executam independentemente: o diretório e os registros de uma fonte são aplicados assim que ficam disponíveis, sem esperar a outra. A persistência é serializada no contexto da requisição; não há acesso concorrente ao mesmo `DbContext`. A tentativa usa um único período para ambas as fontes.
 
@@ -27,7 +27,7 @@ Quando o Monday responde com erros GraphQL ou sem `data`, a API mantém `monday_
 
 Cancelamento/desconexão encerra as fontes ainda em andamento com `sync_cancelled`, usando uma janela independente de até 15 segundos para persistir o estado e liberar nova tentativa. Resultados já gravados permanecem. Se o processo morrer ou o banco impedir a finalização, a recuperação histórica de tentativas com mais de duas horas permanece necessária ao tentar novamente. Isso não transforma o POST em job durável nem elimina limites do proxy.
 
-Na carga inicial administrativa, ter somente o diretório Monday não conclui o bootstrap: enquanto faltar o diretório de uma fonte, uma nova solicitação administrativa normal recarrega os diretórios e a janela inicial de 90 dias. O escopo de Membro/Líder permanece limitado às associações autorizadas.
+Na carga inicial administrativa, ter somente o diretório Monday não conclui o bootstrap: enquanto faltar o diretório de uma fonte, uma nova solicitação administrativa normal recarrega os diretórios e a janela inicial de 90 dias. O escopo do Colaborador permanece limitado à própria associação.
 
 A resposta contém um resultado geral e um resultado independente para `monday` e `vrMais`:
 
@@ -69,14 +69,14 @@ O conector escolhe primeiro a coluna Pessoa com título exato `PROFISSIONAL` (se
 
 Para o VR Mais, o relatório `reports/work_days` fornece os totais oficiais dos dias encerrados. Quando falta a linha do dia corrente, inclusive numa sincronização normal de 20 dias, o adaptador consulta o [relatório oficial de registros de ponto](https://documenter.getpostman.com/view/4785048/RWMCvVxN?version=latest#ce05d193-8d6c-4357-8bc5-9ae48604ac03) (`reports/time_cards`) por ID do colaborador e data. Aceita somente horários válidos com direção explícita e sequência alternada de entrada/saída; a última entrada ainda aberta é calculada pelo motor até o corte da análise. Resposta vazia não confirma jornada zero nem distingue ausência de batidas de atraso na disponibilização pela fonte: o dia permanece desconhecido. Falha de consulta ou formato inválido marca o snapshot incompleto e não substitui um registro já importado de hoje; os dias anteriores válidos continuam no snapshot. Uma linha de hoje já presente em `work_days` conserva o comportamento anterior. A leitura de hoje não substitui os ajustes incluídos no total oficial de um dia já encerrado.
 
-Para recarregar diretórios ou reprocessar correções fora da janela normal, o coordenador pode usar `POST /api/v1/organization/time-control/synchronizations?full=true`. Isso recarrega diretórios e os últimos 90 dias. Membro e Líder recebem HTTP 403 (`full_sync_forbidden`) ao solicitar `full=true`.
+Para recarregar diretórios ou reprocessar correções fora da janela normal, o coordenador pode usar `POST /api/v1/organization/time-control/synchronizations?full=true`. Isso recarrega diretórios e os últimos 90 dias. Colaborador recebe HTTP 403 (`full_sync_forbidden`) ao solicitar `full=true`.
 
 Consultas de estado:
 
 - `GET /api/v1/organization/time-control/synchronizations/latest`
 - `GET /api/v1/organization/time-control/synchronizations/{batchId}`
 
-Membro e Líder consultam somente as sincronizações que eles próprios solicitaram; Coordenador vê todas as tentativas da organização. Uma atualização de 20 dias não prova cobertura completa da organização. A listagem de identidades externas continua restrita à administração.
+Colaborador consulta somente as sincronizações que solicitou; ADM vê todas as tentativas da organização. Uma atualização de 20 dias não prova cobertura completa da organização. A listagem de identidades externas continua restrita à administração.
 
 ## Identidades externas
 

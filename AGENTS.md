@@ -15,7 +15,7 @@ Este repositório contém autenticação e administração multiempresa, autoriz
 - Período, fuso São Paulo, tolerância, destinatários e fórmulas pertencem à API. `TimeAnalysisEngine` concentra cálculo; controllers, jobs, React e WPF não mantêm fórmulas paralelas. Desconhecido permanece nulo.
 - Monday e VR Mais são acessados somente pelo backend. Associação utiliza IDs externos; nome não é identidade. Não inferir direção de batida inválida, cobertura de fonte, folga ou autoria de timer.
 - Web usa mesma origem, refresh protegido em cookie e access em memória. Desktop protege tokens no host nativo; não fornecer tokens ao React. Refresh é serializado; resposta perdida exige login sem replay automático.
-- Energia: API decide, WPF revalida e serviço Windows executa. HTTP de erro ou análise inconclusiva não equivale a transporte offline. PIN é dedicado, global, armazenado como hash e abre janela individual limitada pelo relógio do servidor.
+- As duas rotas pessoais de energia são transitórias para o MSI antigo e sempre liberam ações válidas; não adicionar novas regras de energia.
 - Email usa outbox transacional protegida; enfileirar não comprova entrega. Receber e ler notificação são estados distintos e não encerram ocorrências.
 - Migrations são versionadas e explícitas. Alteração de schema exige backup validado, janela revisada e compatibilidade de rollback; voltar imagem não reverte migration.
 - Não versionar senhas, PINs, códigos, tokens, chaves privadas, conexões reais, dados pessoais ou inventário da VM. Use configuração externa; logs/erros não podem expor segredos.

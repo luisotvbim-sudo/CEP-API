@@ -17,9 +17,10 @@ public sealed class PersonalHistoryScopeTests(SecurityFixture fixture) : IClassF
     private const string HistoryRoute = "/api/v1/organization/time-control/history?from=2026-10-01&to=2026-10-01";
 
     [Fact]
-    public async Task Associated_user_without_team_assignment_reads_only_own_person_and_history()
+    public async Task Collaborator_reads_only_self_and_admin_reads_everyone_in_organization()
     {
         var owner = await fixture.CreateUserAsync();
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin, organizationId: owner.OrganizationId);
         var colleague = await fixture.CreateUserAsync(organizationId: owner.OrganizationId);
         var outsider = await fixture.CreateUserAsync();
         var ownPerson = await Associate(owner, withRecords: true);
@@ -54,6 +55,19 @@ public sealed class PersonalHistoryScopeTests(SecurityFixture fixture) : IClassF
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(
             HistoryRoute + "&organizationId=" + outsider.OrganizationId, Ct)).StatusCode);
+
+        tokens = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var adminPeople = (await client.GetFromJsonAsync<PagedResponse<WorkforcePersonResponse>>(
+            PeopleRoute, SecurityFixture.Json, Ct))!;
+        Assert.Equal(2, adminPeople.Total);
+        Assert.Contains(adminPeople.Items, x => x.Id == ownPerson.Id);
+        Assert.Contains(adminPeople.Items, x => x.Id == colleaguePerson.Id);
+        Assert.DoesNotContain(adminPeople.Items, x => x.Id == outsiderPerson.Id);
+        var adminHistory = (await client.GetFromJsonAsync<WorkforceAdminHistoryResponse>(
+            HistoryRoute, SecurityFixture.Json, Ct))!;
+        Assert.Equal(2, adminHistory.People.Count);
+        Assert.DoesNotContain(adminHistory.People, x => x.WorkforcePersonId == outsiderPerson.Id);
     }
 
     private async Task<WorkforcePerson> Associate(ApplicationUser user, bool withRecords)
