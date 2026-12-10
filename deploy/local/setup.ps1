@@ -187,6 +187,7 @@ try {
     $roster = (Get-Content (Join-Path $root 'tools/fake-sources/scenarios.json') -Raw -Encoding UTF8 | ConvertFrom-Json).people
     $mapped = (Api 'GET' "/api/v1/organization/time-control/people?organizationId=$organizationId&pageSize=100" $null $token).Data
     $cltCreated = 0
+    $newlyAssociatedEmails = @{}
     foreach ($person in $roster | Where-Object kind -eq 'CLT') {
         if (@($mapped.items | Where-Object email -eq $person.email).Count) { continue }
         $mondayIdentity = @($monday.items | Where-Object email -eq $person.email) | Select-Object -First 1
@@ -197,6 +198,7 @@ try {
             mondayIdentityId = $mondayIdentity.id; vrMaisIdentityId = $vrIdentity.id
         } $token | Out-Null
         $cltCreated++
+        $newlyAssociatedEmails[$person.email] = $true
     }
     $pjCreated = 0
     foreach ($person in $roster | Where-Object kind -eq 'PJ') {
@@ -208,6 +210,26 @@ try {
             mondayIdentityId = $mondayIdentity.id
         } $token | Out-Null
         $pjCreated++
+        $newlyAssociatedEmails[$person.email] = $true
+    }
+    $organizationUsers = (Api 'GET' "/api/v1/admin/organizations/$organizationId/users?pageSize=100" $null $token).Data
+    $invitations = (Api 'GET' "/api/v1/admin/organizations/$organizationId/invitations" $null $token).Data
+    $activated = 0
+    foreach ($person in $roster) {
+        if (@($organizationUsers.items | Where-Object email -eq $person.email).Count) { continue }
+        $pending = @($invitations | Where-Object { $_.email -eq $person.email -and -not $_.acceptedAt -and -not $_.revokedAt }) |
+            Sort-Object createdAt -Descending | Select-Object -First 1
+        if (-not $pending) { throw "Convite pendente não encontrado para $($person.email)." }
+        $ignoredIds = @()
+        if (-not $newlyAssociatedEmails.ContainsKey($person.email)) {
+            $ignoredIds = @((Invoke-RestMethod -Uri "http://localhost:$MailpitPort/api/v1/messages?limit=100").messages | ForEach-Object { $_.ID })
+            Api 'POST' "/api/v1/admin/organizations/$organizationId/invitations/$($pending.id)/resend" $null $token | Out-Null
+        }
+        $code = Get-MailpitInvitationCode $person.email $ignoredIds
+        Api 'POST' '/api/v1/auth/invitations/activate' @{
+            email = $person.email; code = $code; displayName = $person.name; password = $orgAdminPassword
+        } | Out-Null
+        $activated++
     }
     Write-Host "CEP Local: $url"
     Write-Host "Mailpit: http://localhost:$MailpitPort"
@@ -216,6 +238,7 @@ try {
     Write-Host "ADM Conceito: $secrets\org_admin_email e $secrets\org_admin_password"
     Write-Host "Sincronização: Monday=$($monday.total) identidades; VR=$($vr.total); horas recebidas $((@($sync.sources) | ForEach-Object { $_.timeRecordReceivedCount }) -join ', ')."
     Write-Host "Associações CLT criadas: $cltCreated; PJ criadas: $pjCreated."
+    Write-Host "Contas fictícias ativadas nesta execução: $activated; senha compartilhada com o ADM Conceito."
     Write-Host 'Certificado local não confiável no host: aceite a exceção do navegador apenas para localhost.'
 }
 finally {

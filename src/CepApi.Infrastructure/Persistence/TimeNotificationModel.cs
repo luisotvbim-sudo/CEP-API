@@ -51,6 +51,7 @@ internal static class TimeNotificationModel
             e.Property(x => x.DeduplicationKey).HasMaxLength(160);
             e.Property(x => x.RequestHash).HasMaxLength(64);
             e.Property(x => x.Message).HasMaxLength(2000);
+            e.Property(x => x.ExcludedJson).HasColumnType("jsonb");
             e.Property(x => x.ErrorCode).HasMaxLength(100);
             e.Property(x => x.Period).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);

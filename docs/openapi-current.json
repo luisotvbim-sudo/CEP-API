@@ -4491,6 +4491,24 @@
         ],
         "type": "string"
       },
+      "PanelNoticeExcludedItem": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "PanelNoticePreviewItem": {
         "type": "object",
         "properties": {
@@ -4546,6 +4564,17 @@
               "$ref": "#/components/schemas/PanelNoticePreviewItem"
             },
             "nullable": true
+          },
+          "excludedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PanelNoticeExcludedItem"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4563,6 +4592,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/NotificationDispatchStatus"
+          },
+          "excludedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PanelNoticeExcludedItem"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

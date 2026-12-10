@@ -31,6 +31,37 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
+    public void Imported_empty_clt_day_is_rest_except_while_today_is_open()
+    {
+        var yesterday = new DateOnly(2026, 9, 30);
+        var closed = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(yesterday, yesterday,
+            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true));
+        Assert.Equal("folga", closed.Status);
+        Assert.False(closed.Counted);
+        Assert.Empty(closed.Issues);
+        var totals = TimeAnalysisEngine.Aggregate(yesterday, yesterday, Cutoff,
+            new TimeAnalysisRules(), [closed]);
+        Assert.Equal(1, totals.Folgas);
+        Assert.Equal(0, totals.DiasContados);
+        Assert.False(totals.HasIssues);
+        Assert.Null(totals.MondaySeconds);
+
+        var today = new DateOnly(2026, 10, 1);
+        var open = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today,
+            Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true));
+        Assert.True(open.Partial);
+        Assert.Equal("incomplete", open.Status);
+        Assert.Equal(0, TimeAnalysisEngine.Aggregate(today, today, Cutoff,
+            new TimeAnalysisRules(), [open]).Folgas);
+
+        var pj = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(yesterday, yesterday,
+            Cutoff, 30, [], EmploymentType.Pj));
+        Assert.Equal("dia_morto", pj.Status);
+        Assert.True(pj.Counted);
+        Assert.Equal(-28800, pj.DeltaSeconds);
+    }
+
+    [Fact]
     public void Holiday_excludes_Clt_and_Pj_from_days_and_totals()
     {
         var holiday = new TimeHoliday(new(2026, 9, 22), "Feriado", "municipal", true);
