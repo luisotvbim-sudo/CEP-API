@@ -10,6 +10,65 @@ namespace CepApi.IntegrationTests;
 public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
+    public async Task Empty_closed_clt_day_is_rest_in_panel_detail_and_personal_days()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        Guid personId;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var person = new WorkforcePerson
+            {
+                OrganizationId = admin.OrganizationId!.Value, UserId = member.Id,
+                DisplayName = member.DisplayName, Email = member.Email!, CreatedByUserId = admin.Id,
+                MondayIdentity = new() { OrganizationId = admin.OrganizationId.Value,
+                    Source = ExternalWorkforceSource.Monday, DisplayName = "Monday", ExternalId = Guid.NewGuid().ToString("N") },
+                VrMaisIdentity = new() { OrganizationId = admin.OrganizationId.Value,
+                    Source = ExternalWorkforceSource.VrMais, DisplayName = "VR", ExternalId = Guid.NewGuid().ToString("N") }
+            };
+            db.Add(person);
+            await db.SaveChangesAsync(ct);
+            personId = person.Id;
+        }
+        var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow).AddDays(-1);
+        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
+            day == new DateOnly(2026, 12, 8)) day = day.AddDays(-1);
+        var range = $"from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}";
+        using var adminClient = fixture.Client();
+        var adminToken = await fixture.LoginAsync(adminClient, admin.Email!);
+        adminClient.DefaultRequestHeaders.Authorization = new("Bearer", adminToken.AccessToken);
+        var panel = (await adminClient.GetFromJsonAsync<LimitsPanelResponse>(
+            $"/api/v1/organization/time-control/limits-panel?type=clt&{range}", SecurityFixture.Json, ct))!;
+        var row = Assert.Single(panel.People);
+        Assert.Equal(personId, row.Id);
+        Assert.Equal(1, row.Folgas);
+        Assert.Equal(0, row.DiasContados);
+        Assert.Null(row.MondaySeconds);
+        Assert.Null(row.DeltaSeconds);
+        var detail = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            $"/api/v1/organization/time-control/limits-panel/{personId}/days?{range}", SecurityFixture.Json, ct))!;
+        var rest = Assert.Single(detail.Days);
+        Assert.Equal("folga", rest.Status);
+        Assert.False(rest.Counted);
+        Assert.Null(rest.DeltaSeconds);
+        var preview = (await (await adminClient.PostAsJsonAsync(
+            "/api/v1/organization/time-control/notification-dispatches/panel-preview",
+            new PanelNotificationRequest(Guid.Empty, EmploymentType.Clt, day, day, personId, "divergencia", null),
+            SecurityFixture.Json, ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, ct))!;
+        Assert.Equal(0, preview.RecipientCount);
+        Assert.Equal(0, preview.ExcludedCount);
+
+        using var memberClient = fixture.Client();
+        var memberToken = await fixture.LoginAsync(memberClient, member.Email!);
+        memberClient.DefaultRequestHeaders.Authorization = new("Bearer", memberToken.AccessToken);
+        var personal = (await memberClient.GetFromJsonAsync<PersonalTimeDaysResponse>(
+            $"/api/v1/me/time-control/days?{range}", SecurityFixture.Json, ct))!;
+        Assert.Equal("folga", Assert.Single(personal.Days).Status);
+    }
+
+    [Fact]
     public async Task December_eighth_holiday_is_absent_from_clt_and_pj_detail_and_summary()
     {
         var ct = TestContext.Current.CancellationToken;

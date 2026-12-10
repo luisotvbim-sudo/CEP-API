@@ -637,6 +637,10 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("ExcludedJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Kind")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");

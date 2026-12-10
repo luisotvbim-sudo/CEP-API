@@ -530,8 +530,14 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         var first = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
         var second = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var pendingUser = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var noAccountUser = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var removedUser = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
         var firstPerson = await Associate(first);
         var secondPerson = await Associate(second);
+        var pendingPerson = await Associate(pendingUser);
+        var noAccountPerson = await Associate(noAccountUser);
+        var removedPerson = await Associate(removedUser);
         var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow).AddDays(-1);
         while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
@@ -552,6 +558,17 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
                     DurationSeconds = 8 * 3600 });
             }
             Add(firstPerson); Add(secondPerson);
+            Add(pendingPerson); Add(noAccountPerson); Add(removedPerson);
+            await db.WorkforcePeople.Where(x => x.Id == pendingPerson.Id || x.Id == noAccountPerson.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, (Guid?)null), Ct);
+            await db.WorkforcePeople.Where(x => x.Id == removedPerson.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), Ct);
+            db.Add(new Invitation
+            {
+                OrganizationId = admin.OrganizationId!.Value, Email = pendingPerson.Email,
+                Role = UserRole.User, CodeHash = "test", WorkforcePersonId = pendingPerson.Id,
+                CreatedByUserId = admin.Id, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1)
+            });
             await db.SaveChangesAsync(Ct);
         }
         using var client = await Client(admin);
@@ -560,6 +577,9 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         var preview = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview", request,
             SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(2, preview.RecipientCount);
+        Assert.Equal(2, preview.ExcludedCount);
+        Assert.Contains(preview.Excluded, x => x.PersonId == pendingPerson.Id && x.Reason == "convite_pendente");
+        Assert.Contains(preview.Excluded, x => x.PersonId == noAccountPerson.Id && x.Reason == "sem_conta");
         Assert.All(preview.Recipients, x => Assert.Contains("2h", x.Message));
         var saldoPreview = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-preview",
             request with { Criterion = "saldo" }, SecurityFixture.Json, Ct))
@@ -569,6 +589,19 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
             request with { PersonId = firstPerson.Id, Criterion = null, ExtraText = "Conferir lançamento" },
             SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(1, singlePreview.RecipientCount);
+        Assert.Equal(0, singlePreview.ExcludedCount);
+        foreach (var (person, reason) in new[]
+        {
+            (pendingPerson, "convite_pendente"), (noAccountPerson, "sem_conta"), (removedPerson, "removido")
+        })
+        {
+            var individual = await client.PostAsJsonAsync(DispatchRoute + "/panel-preview",
+                request with { PersonId = person.Id }, SecurityFixture.Json, Ct);
+            Assert.Equal(HttpStatusCode.OK, individual.StatusCode);
+            var detail = (await individual.Content.ReadFromJsonAsync<PanelNoticePreviewResponse>(SecurityFixture.Json, Ct))!;
+            Assert.Equal(0, detail.RecipientCount);
+            Assert.Equal(reason, Assert.Single(detail.Excluded).Reason);
+        }
         Assert.Contains("Conferir lançamento", Assert.Single(singlePreview.Recipients).Message);
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
@@ -586,11 +619,21 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var response = (await sent.Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(currentPreview.RecipientCount, response.RecipientCount);
+        Assert.Equal(currentPreview.ExcludedCount, response.ExcludedCount);
+        Assert.Equal(currentPreview.Excluded, response.Excluded);
         Assert.Equal(NotificationDispatchStatus.Completed, response.Status);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.WorkforcePeople.Where(x => x.Id == pendingPerson.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, pendingUser.Id), Ct);
+        }
         var retry = (await (await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request,
             SecurityFixture.Json, Ct)).Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
         Assert.Equal(response.DispatchId, retry.DispatchId);
         Assert.Equal(response.RecipientCount, retry.RecipientCount);
+        Assert.Equal(response.ExcludedCount, retry.ExcludedCount);
+        Assert.Equal(response.Excluded, retry.Excluded);
         Assert.Equal(NotificationDispatchStatus.Completed, retry.Status);
         var history = (await client.GetFromJsonAsync<PagedResponse<TimeDispatchResponse>>(
             DispatchRoute, SecurityFixture.Json, Ct))!;

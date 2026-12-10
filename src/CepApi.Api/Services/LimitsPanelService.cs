@@ -9,27 +9,42 @@ namespace CepApi.Api.Services;
 
 public sealed record PanelNoticeCandidate(Guid PersonId, Guid UserId, string Name,
     string Message, TimeAnalysisResponse Analysis);
+public sealed record PanelNoticeSelection(IReadOnlyList<PanelNoticeCandidate> Recipients,
+    IReadOnlyList<PanelNoticeExcludedItem> Excluded);
 
 public sealed class LimitsPanelService(AppDbContext db)
 {
     private IQueryable<WorkforcePerson> ActivePeople(Guid organizationId) =>
         db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive);
 
-    public async Task<IReadOnlyList<PanelNoticeCandidate>> NoticeCandidatesAsync(Guid organizationId,
+    public async Task<PanelNoticeSelection> NoticeCandidatesAsync(Guid organizationId,
         EmploymentType type, DateOnly from, DateOnly to, DateTimeOffset now, Guid? personId,
         string? criterion, CancellationToken ct)
     {
         var settings = await db.Set<TimeControlSettings>().AsNoTracking().SingleAsync(ct);
         var holidays = await Holidays(from, to, ct);
-        var people = (await ActivePeople(organizationId).Where(x => x.UserId != null &&
-            (!personId.HasValue || x.Id == personId) &&
-            db.Users.Any(u => u.Id == x.UserId && u.Status == UserStatus.Active && u.OrganizationId == organizationId))
-            .ToListAsync(ct)).Where(x => EmploymentTypeResolver.Resolve(x) == type).ToArray();
+        var people = (await db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId &&
+            (!personId.HasValue ? x.IsActive : x.Id == personId))
+            .ToListAsync(ct)).Where(x => EmploymentTypeResolver.Resolve(x) == type)
+            .OrderBy(x => x.DisplayName).ThenBy(x => x.Id).ToArray();
+        var userIds = people.Where(x => x.UserId.HasValue).Select(x => x.UserId!.Value).ToArray();
+        var activeUsers = (await db.Users.AsNoTracking().Where(x => userIds.Contains(x.Id) &&
+            x.OrganizationId == organizationId && x.Status == UserStatus.Active)
+            .Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        var personIds = people.Select(x => x.Id).ToArray();
+        var pendingInvitations = (await db.Set<Invitation>().AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && x.WorkforcePersonId.HasValue &&
+                personIds.Contains(x.WorkforcePersonId.Value) && x.AcceptedAt == null && x.RevokedAt == null)
+            .Select(x => x.WorkforcePersonId!.Value).ToListAsync(ct)).ToHashSet();
         var records = await Records(organizationId, people, from, to, ct);
         var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
         var result = new List<PanelNoticeCandidate>();
+        var excluded = new List<PanelNoticeExcludedItem>();
         foreach (var person in people)
         {
+            var reason = !person.IsActive ? "removido" :
+                person.UserId is { } userId && activeUsers.Contains(userId) ? null :
+                pendingInvitations.Contains(person.Id) ? "convite_pendente" : "sem_conta";
             var personRecords = byIdentity[person.MondayIdentityId].Concat(
                 person.VrMaisIdentityId is { } vrId ? byIdentity[vrId] : []);
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
@@ -37,10 +52,20 @@ public sealed class LimitsPanelService(AppDbContext db)
             var total = TimeAnalysisEngine.Aggregate(from, to, now, settings.Rules(), days);
             if (!personId.HasValue && !(criterion == "saldo" ? Math.Abs(total.SaldoPercentual ?? 0) > settings.LimiteIndice :
                 total.AcimaDivergencia)) continue;
+            if (reason is not null && personId.HasValue)
+            {
+                excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName, reason));
+                continue;
+            }
             var rules = type == EmploymentType.Pj ? settings.Rules() with
                 { PjWeeklyHours = days.Count * settings.PjDailyHours } : settings.Rules();
             var message = TimeNoticeMessage.Create(total, type, null, rules);
             if (message is null) continue;
+            if (reason is not null)
+            {
+                excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName, reason));
+                continue;
+            }
             result.Add(new PanelNoticeCandidate(person.Id, person.UserId!.Value, person.DisplayName,
                 message, new TimeAnalysisResponse(from, to, now, settings.ToleranceMinutes, days,
                     total.VrSeconds, total.MondaySeconds, total.DeltaSeconds,
@@ -54,7 +79,7 @@ public sealed class LimitsPanelService(AppDbContext db)
                     DiasForaDoLimite = total.DiasForaDoLimite, SemanasForaDoLimite = total.SemanasForaDoLimite
                 }));
         }
-        return result;
+        return new(result, excluded);
     }
 
     public async Task<LimitsPanelResponse> ReadAsync(Guid organizationId, EmploymentType type,

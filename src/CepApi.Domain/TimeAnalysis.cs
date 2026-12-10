@@ -259,6 +259,12 @@ public static class TimeAnalysisEngine
             issues.Add("incomplete");
             status = issues.Contains("odd_punches") ? "odd_punches" : issues.Contains("running_timer") ? "running_timer" : "incomplete";
         }
+        // An empty current day is still in progress; only a closed day can be a rest day.
+        else if (employmentType == EmploymentType.Clt && !hasMonday && !hasVr && partial)
+        {
+            issues.Add("incomplete");
+            status = "incomplete";
+        }
         else if (employmentType == EmploymentType.Clt && !hasMonday && !hasVr) status = "folga";
         else if (employmentType == EmploymentType.Clt && !hasVr) status = "sem_ponto";
         else

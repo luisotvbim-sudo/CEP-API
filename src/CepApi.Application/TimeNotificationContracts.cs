@@ -35,9 +35,12 @@ public sealed record PanelNotificationRequest(Guid RequestId, EmploymentType Typ
     DateOnly To, Guid? PersonId, string? Criterion, [MaxLength(200)] string? ExtraText);
 public sealed record PanelNoticePreviewItem(Guid PersonId, Guid UserId, string Name,
     string Message, IReadOnlyList<DateOnly> Dates);
+public sealed record PanelNoticeExcludedItem(Guid PersonId, string Name, string Reason);
 public sealed record PanelNoticePreviewResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff,
-    int RecipientCount, IReadOnlyList<PanelNoticePreviewItem> Recipients);
-public sealed record PanelNoticeSendResponse(Guid DispatchId, int RecipientCount, NotificationDispatchStatus Status);
+    int RecipientCount, IReadOnlyList<PanelNoticePreviewItem> Recipients,
+    int ExcludedCount, IReadOnlyList<PanelNoticeExcludedItem> Excluded);
+public sealed record PanelNoticeSendResponse(Guid DispatchId, int RecipientCount, NotificationDispatchStatus Status,
+    int ExcludedCount, IReadOnlyList<PanelNoticeExcludedItem> Excluded);
 public sealed record TimeAnalysisSourceResponse(ExternalWorkforceSource Source, string Status, string? ErrorCode, DateTimeOffset ObservedAt);
 public sealed record TimeAnalysisResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff, int ToleranceMinutes,
     IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds, long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues,

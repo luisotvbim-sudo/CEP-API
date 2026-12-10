@@ -53,6 +53,7 @@ services:
       Email__DesktopDownloadUrl: https://localhost:${CEP_HTTPS_PORT:-18080}/download
       Email__PasswordRecoveryUrl: https://localhost:${CEP_HTTPS_PORT:-18080}/
       SecurityCodes__HmacKey: ${HMAC_KEY:?Run setup.ps1}
+      RateLimiting__AuthPerMinute: '100'
       WorkforceIntegrations__Monday__Enabled: 'true'
       WorkforceIntegrations__Monday__ApiUrl: https://fake-sources:8443/v2
       WorkforceIntegrations__Monday__BoardId: '9920862624'
