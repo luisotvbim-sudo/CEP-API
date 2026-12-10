@@ -1,13 +1,358 @@
 {
+  "seed": 13012026,
   "people": [
-    {"id":"1001","vr_id":"2001","name":"Alice Exemplo","email":"alice@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480},
-    {"id":"1002","vr_id":"2002","name":"Bruno Exemplo","email":"bruno@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":400}}},
-    {"id":"1003","vr_id":"2003","name":"Clara Exemplo","email":"clara@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":525}}},
-    {"id":"1004","vr_id":"2004","name":"Davi Exemplo","email":"davi@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":600},"-2":{"monday_minutes":360}}},
-    {"id":"1005","vr_id":"2005","name":"Eva Exemplo","email":"eva@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"monday_minutes":null,"vr_minutes":null}}},
-    {"id":"1006","vr_id":"2006","name":"Fabio Exemplo","email":"fabio@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"-1":{"vr_minutes":null}}},
-    {"id":"1007","vr_id":"2007","name":"Gabi Exemplo","email":"gabi@exemplo.test","kind":"CLT","monday_minutes":480,"vr_minutes":480,"overrides":{"0":{"timer_running":true}}},
-    {"id":"1008","name":"Hugo Exemplo","email":"hugo@exemplo.test","kind":"PJ","monday_minutes":480,"overrides":{"-1":{"monday_minutes":450}}},
-    {"id":"1009","name":"Iris Exemplo","email":"iris@exemplo.test","kind":"PJ","monday_minutes":480,"overrides":{"-1":{"monday_minutes":null}}}
+    {
+      "id": "1001",
+      "vr_id": "2001",
+      "name": "Alice Exemplo",
+      "email": "alice@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1002",
+      "vr_id": "2002",
+      "name": "Bruno Exemplo",
+      "email": "bruno@exemplo.test",
+      "kind": "CLT",
+      "profile": "esquece_monday"
+    },
+    {
+      "id": "1003",
+      "vr_id": "2003",
+      "name": "Clara Exemplo",
+      "email": "clara@exemplo.test",
+      "kind": "CLT",
+      "profile": "excesso_monday"
+    },
+    {
+      "id": "1004",
+      "vr_id": "2004",
+      "name": "Davi Exemplo",
+      "email": "davi@exemplo.test",
+      "kind": "CLT",
+      "profile": "hora_extra"
+    },
+    {
+      "id": "1005",
+      "vr_id": "2005",
+      "name": "Eva Exemplo",
+      "email": "eva@exemplo.test",
+      "kind": "CLT",
+      "profile": "ferias"
+    },
+    {
+      "id": "1006",
+      "vr_id": "2006",
+      "name": "Fabio Exemplo",
+      "email": "fabio@exemplo.test",
+      "kind": "CLT",
+      "profile": "falta_ponto"
+    },
+    {
+      "id": "1007",
+      "vr_id": "2007",
+      "name": "Gabi Exemplo",
+      "email": "gabi@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1008",
+      "name": "Hugo Exemplo",
+      "email": "hugo@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_regular"
+    },
+    {
+      "id": "1009",
+      "name": "Iris Exemplo",
+      "email": "iris@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_dias_mortos"
+    },
+    {
+      "id": "1010",
+      "vr_id": "2010",
+      "name": "Ana Paula Ribeiro",
+      "email": "ana.ribeiro@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1011",
+      "vr_id": "2011",
+      "name": "Beatriz Nogueira",
+      "email": "beatriz.nogueira@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1012",
+      "vr_id": "2012",
+      "name": "Caio Henrique Alves",
+      "email": "caio.alves@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1013",
+      "vr_id": "2013",
+      "name": "Camila Duarte",
+      "email": "camila.duarte@exemplo.test",
+      "kind": "CLT",
+      "profile": "esquece_monday"
+    },
+    {
+      "id": "1014",
+      "vr_id": "2014",
+      "name": "Carlos Eduardo Freitas",
+      "email": "carlos.freitas@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1015",
+      "vr_id": "2015",
+      "name": "Daniela Costa",
+      "email": "daniela.costa@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1016",
+      "vr_id": "2016",
+      "name": "Diego Martins",
+      "email": "diego.martins@exemplo.test",
+      "kind": "CLT",
+      "profile": "hora_extra"
+    },
+    {
+      "id": "1017",
+      "vr_id": "2017",
+      "name": "Eduarda Carvalho",
+      "email": "eduarda.carvalho@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1018",
+      "vr_id": "2018",
+      "name": "Felipe Moura",
+      "email": "felipe.moura@exemplo.test",
+      "kind": "CLT",
+      "profile": "excesso_monday"
+    },
+    {
+      "id": "1019",
+      "vr_id": "2019",
+      "name": "Fernanda Batista",
+      "email": "fernanda.batista@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1020",
+      "vr_id": "2020",
+      "name": "Gabriel Teixeira",
+      "email": "gabriel.teixeira@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1021",
+      "vr_id": "2021",
+      "name": "Helena Azevedo",
+      "email": "helena.azevedo@exemplo.test",
+      "kind": "CLT",
+      "profile": "ferias"
+    },
+    {
+      "id": "1022",
+      "vr_id": "2022",
+      "name": "Isabela Rocha",
+      "email": "isabela.rocha@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1023",
+      "vr_id": "2023",
+      "name": "João Pedro Lima",
+      "email": "joao.lima@exemplo.test",
+      "kind": "CLT",
+      "profile": "esquece_monday"
+    },
+    {
+      "id": "1024",
+      "vr_id": "2024",
+      "name": "Júlia Barros",
+      "email": "julia.barros@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1025",
+      "vr_id": "2025",
+      "name": "Larissa Fonseca",
+      "email": "larissa.fonseca@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1026",
+      "vr_id": "2026",
+      "name": "Leonardo Pires",
+      "email": "leonardo.pires@exemplo.test",
+      "kind": "CLT",
+      "profile": "hora_extra"
+    },
+    {
+      "id": "1027",
+      "vr_id": "2027",
+      "name": "Letícia Almeida",
+      "email": "leticia.almeida@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1028",
+      "vr_id": "2028",
+      "name": "Luana Fernandes",
+      "email": "luana.fernandes@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1029",
+      "vr_id": "2029",
+      "name": "Lucas Araújo",
+      "email": "lucas.araujo@exemplo.test",
+      "kind": "CLT",
+      "profile": "excesso_monday"
+    },
+    {
+      "id": "1030",
+      "vr_id": "2030",
+      "name": "Mariana Oliveira",
+      "email": "mariana.oliveira@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1031",
+      "vr_id": "2031",
+      "name": "Mateus Cardoso",
+      "email": "mateus.cardoso@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1032",
+      "vr_id": "2032",
+      "name": "Natália Barbosa",
+      "email": "natalia.barbosa@exemplo.test",
+      "kind": "CLT",
+      "profile": "falta_ponto"
+    },
+    {
+      "id": "1033",
+      "vr_id": "2033",
+      "name": "Patrícia Gomes",
+      "email": "patricia.gomes@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1034",
+      "vr_id": "2034",
+      "name": "Pedro Henrique Sá",
+      "email": "pedro.sa@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1035",
+      "vr_id": "2035",
+      "name": "Rafael Monteiro",
+      "email": "rafael.monteiro@exemplo.test",
+      "kind": "CLT",
+      "profile": "esquece_monday"
+    },
+    {
+      "id": "1036",
+      "vr_id": "2036",
+      "name": "Renata Lopes",
+      "email": "renata.lopes@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1037",
+      "vr_id": "2037",
+      "name": "Rodrigo Neves",
+      "email": "rodrigo.neves@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1038",
+      "vr_id": "2038",
+      "name": "Sofia Campos",
+      "email": "sofia.campos@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1039",
+      "vr_id": "2039",
+      "name": "Thiago Rezende",
+      "email": "thiago.rezende@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    },
+    {
+      "id": "1040",
+      "name": "Valéria Mendonça",
+      "email": "valeria.mendonca@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_regular"
+    },
+    {
+      "id": "1041",
+      "name": "Vinícius Faria",
+      "email": "vinicius.faria@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_irregular"
+    },
+    {
+      "id": "1042",
+      "name": "Yasmin Guimarães",
+      "email": "yasmin.guimaraes@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_dias_mortos"
+    },
+    {
+      "id": "1043",
+      "name": "André Luiz Peixoto",
+      "email": "andre.peixoto@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_regular"
+    },
+    {
+      "id": "1044",
+      "name": "Bianca Siqueira",
+      "email": "bianca.siqueira@exemplo.test",
+      "kind": "PJ",
+      "profile": "pj_irregular"
+    },
+    {
+      "id": "1045",
+      "vr_id": "2045",
+      "name": "Marcelo Vieira",
+      "email": "marcelo.vieira@exemplo.test",
+      "kind": "CLT",
+      "profile": "pontual"
+    }
   ]
 }
