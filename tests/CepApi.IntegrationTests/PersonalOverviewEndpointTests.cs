@@ -54,6 +54,9 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
         Assert.Equal(new[] { person.VrMaisIdentity.ExternalId }, vr.Ids);
         Assert.Contains("no-store", response.Headers.CacheControl!.ToString());
         Assert.Equal(4, value.Periods.Count);
+        Assert.Equal(3600 + delta, Assert.Single(value.MondayTasks).DurationSeconds);
+        if (!failedVr)
+            Assert.Equal(value.Analysis!.MondaySeconds, value.MondayTasks.Sum(x => x.DurationSeconds));
         if (failedVr)
         {
             Assert.Null(value.Analysis!.MondaySeconds);
@@ -88,6 +91,32 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Route + "?organizationId=" + user.OrganizationId, Ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task Live_overview_lists_open_timer_at_same_cutoff_as_total()
+    {
+        var owner = await fixture.CreateUserAsync();
+        await Associate(owner);
+        var monday = new LiveSource(ExternalWorkforceSource.Monday, 0, false, running: true);
+        var vr = new LiveSource(ExternalWorkforceSource.VrMais, 0, false);
+        await using var factory = fixture.Factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IExternalWorkforceTimeSource>();
+            services.AddSingleton<IExternalWorkforceTimeSource>(monday);
+            services.AddSingleton<IExternalWorkforceTimeSource>(vr);
+            services.RemoveAll<PersonalOverviewService>();
+            services.AddScoped(provider => new PersonalOverviewService(provider.GetRequiredService<AppDbContext>(),
+                new Clock(), new FreshTimeAnalysisService(new Clock(), provider.GetServices<IExternalWorkforceTimeSource>())));
+        }));
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var tokens = await fixture.LoginAsync(client, owner.Email!);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var result = (await client.GetFromJsonAsync<PersonalOverviewResponse>(Route, SecurityFixture.Json, Ct))!;
+        var task = Assert.Single(result.MondayTasks);
+        Assert.True(task.Running);
+        Assert.Null(task.EndedAt);
+        Assert.Equal(result.Analysis!.MondaySeconds, task.DurationSeconds);
+    }
+
     private async Task<WorkforcePerson> Associate(ApplicationUser user, bool active = true)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
@@ -102,7 +131,7 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
         db.Add(person); await db.SaveChangesAsync(Ct); return person;
     }
     private sealed class Clock : IClock { public DateTimeOffset UtcNow => Cutoff; }
-    private sealed class LiveSource(ExternalWorkforceSource source, int delta, bool failed) : IExternalWorkforceTimeSource
+    private sealed class LiveSource(ExternalWorkforceSource source, int delta, bool failed, bool running = false) : IExternalWorkforceTimeSource
     {
         public ExternalWorkforceSource Source => source;
         public int Calls { get; private set; }
@@ -116,7 +145,8 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
             {
                 var start = TimeAnalysisEngine.StartOfDay(day).AddHours(8);
                 rows.Add(source == ExternalWorkforceSource.Monday
-                    ? new(ids.Single(), "m-" + day, day, start, start.AddSeconds(3600 + delta), 3600 + delta, "closed", null, null, null)
+                    ? new(ids.Single(), "m-" + day, day, start, running ? null : start.AddSeconds(3600 + delta),
+                        running ? null : 3600 + delta, running ? "running" : "closed", null, null, null)
                     : new(ids.Single(), "v-" + day, day, null, null, 3600, "reported", null, null, "{\"timeCards\":[\"08:00\",\"09:00\"]}"));
                 rows.Add(new("foreign", "foreign-" + day, day, start, start.AddHours(20), 99999, "closed", null, null, null));
             }

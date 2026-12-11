@@ -1,5 +1,7 @@
 # T15 — Meu dia e justificativa de ponto
 
+T23: `week.includesToday` diz se os totais semanais somaram o dia atual; pode ser `false` quando o dia ainda não é contável. O dia de hoje retorna `vrSeconds` parcial calculado das batidas disponíveis, inclusive quando o total oficial VR ainda é nulo. Cada sessão Monday que entra em `mondaySeconds` aparece em `mondayTasks`; timer aberto traz `running: true`, `endedAt: null` e duração até o instante da resposta. O app usa `GET /me/time-control/days`, portanto pode exibir o ponto parcial e distinguir a semana com ou sem hoje. Para o cartão ao vivo da web, `GET /me/time-control/overview?period=daily` agora devolve `mondayTasks` do mesmo snapshot fresco e `cutoff` do total `analysis.days`; o Front deve usar essa lista no cartão Hoje, pois tarefas de `/days` vêm do histórico importado e podem ter outro corte. Totais de snapshot não indicam fechamento das fontes.
+
 Esta entrega está integrada à branch `feature/reestruturacao`; o OpenAPI versionado define os tipos HTTP. Datas e dias úteis seguem São Paulo. O colaborador lê apenas a própria pessoa ativa. O ADM vê pessoas ativas da organização selecionada.
 
 ## Rotas

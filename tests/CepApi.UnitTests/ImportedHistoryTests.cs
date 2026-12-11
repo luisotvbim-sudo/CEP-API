@@ -54,6 +54,24 @@ public sealed class ImportedHistoryTests
     }
 
     [Fact]
+    public void Personal_today_includes_running_timer_and_partial_punches()
+    {
+        var now = DateTimeOffset.Parse("2026-09-22T11:00:00-03:00");
+        var monday = Monday("08:00", "09:00");
+        monday.EndedAt = null;
+        monday.DurationSeconds = null;
+        monday.State = "running";
+        var vr = Vr(0);
+        vr.DurationSeconds = null;
+        vr.DetailsJson = """{"timeCards":["08:00","09:00","10:00"]}""";
+        var result = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(Day, Day, now, 30,
+            [monday, vr], useStoredToday: true));
+        Assert.Equal(10800, result.MondaySeconds);
+        Assert.Equal(7200, result.VrSeconds);
+        Assert.True(result.Partial);
+    }
+
+    [Fact]
     public void Current_and_future_days_are_partial_and_do_not_estimate_VR_work()
     {
         foreach (var now in new[] { Now.AddDays(-1), Now.AddDays(-2) })

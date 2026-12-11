@@ -28,10 +28,18 @@ app.UseStatusCodePages(async statusContext =>
     {
         StatusCodes.Status401Unauthorized => ("Authentication is required.", "unauthorized"),
         StatusCodes.Status403Forbidden => ("Access is forbidden.", "forbidden"),
+        StatusCodes.Status429TooManyRequests when statusContext.HttpContext.Request.Path.Value?.EndsWith("/panel-send", StringComparison.OrdinalIgnoreCase) == true
+            => ("Aguarde antes de enviar outro aviso.", "limite_de_envios"),
         StatusCodes.Status429TooManyRequests => ("Too many requests.", "rate_limit_exceeded"),
         _ => ("Request failed.", "request_failed")
     };
-    await response.WriteAsJsonAsync(ApiProblems.Create(statusContext.HttpContext, response.StatusCode, title, code));
+    var problem = ApiProblems.Create(statusContext.HttpContext, response.StatusCode, title, code);
+    if (code == "limite_de_envios")
+    {
+        response.Headers.RetryAfter = "60";
+        problem.Extensions["retryAt"] = DateTimeOffset.UtcNow.AddMinutes(1);
+    }
+    await response.WriteAsJsonAsync(problem);
 });
 app.UseHttpsRedirection();
 app.UseAuthentication();

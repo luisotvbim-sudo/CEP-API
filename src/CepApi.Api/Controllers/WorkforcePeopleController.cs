@@ -81,6 +81,17 @@ public sealed class WorkforcePeopleController(
         var scopedOrganizationId = ScopedOrganizationId;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockOrganizationAsync(scopedOrganizationId, cancellationToken);
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var removed = await db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == scopedOrganizationId &&
+                !x.IsActive && x.Email.ToUpper() == normalizedEmail)
+            .OrderByDescending(x => x.UpdatedAt).FirstOrDefaultAsync(cancellationToken);
+        if (removed is not null)
+        {
+            var problem = ApiProblems.Create(HttpContext, 409,
+                "Esta pessoa foi removida. Reative o cadastro existente.", "pessoa_removida");
+            problem.Extensions["personId"] = removed.Id;
+            return Conflict(problem);
+        }
         var organization = await db.Organizations.SingleAsync(x => x.Id == scopedOrganizationId, cancellationToken);
         if (organization.Status != OrganizationStatus.Active)
             return ApiProblem(StatusCodes.Status403Forbidden, "Organization is not active.", "organization_inactive");
@@ -100,7 +111,7 @@ public sealed class WorkforcePeopleController(
             vrMais != null && x.VrMaisIdentityId == vrMais.Id), cancellationToken))
             return ApiProblem(StatusCodes.Status409Conflict, "An external identity is already associated.", "external_identity_already_mapped");
 
-        var normalizedEmail = await invitations.ReserveEmailAsync(request.Email, cancellationToken);
+        normalizedEmail = await invitations.ReserveEmailAsync(request.Email, cancellationToken);
 
         var now = clock.UtcNow;
         var person = new WorkforcePerson
@@ -132,6 +143,64 @@ public sealed class WorkforcePeopleController(
         var invitationResponse = invitation.ToInvitationResponse();
         return CreatedAtAction(nameof(List), new { organizationId = scopedOrganizationId }, new InviteWorkforcePersonResponse(
             ToResponse(person, invitation, monday, vrMais), invitationResponse));
+    }
+
+    [HttpPost("{personId:guid}/reactivate")]
+    [Authorize(Roles = $"{nameof(UserRole.SystemAdmin)},{nameof(UserRole.OrganizationAdmin)}")]
+    [ProducesResponseType<WorkforcePersonResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<WorkforcePersonResponse>> Reactivate(Guid personId,
+        [FromQuery] Guid? organizationId, CancellationToken cancellationToken)
+    {
+        var scopedOrganizationId = ScopedOrganizationId;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.LockOrganizationAsync(scopedOrganizationId, cancellationToken);
+        var person = await db.WorkforcePeople.Include(x => x.MondayIdentity).Include(x => x.VrMaisIdentity)
+            .SingleOrDefaultAsync(x => x.Id == personId && x.OrganizationId == scopedOrganizationId, cancellationToken);
+        if (person is null) return ApiProblem(404, "Person not found.", "workforce_person_not_found");
+        if (!await db.Organizations.AnyAsync(x => x.Id == scopedOrganizationId && x.Status == OrganizationStatus.Active, cancellationToken))
+            return ApiProblem(403, "Organization is inactive.", "organization_inactive");
+        if (!person.MondayIdentity.IsActive || person.EmploymentType == EmploymentType.Clt &&
+            (person.VrMaisIdentity is null || !person.VrMaisIdentity.IsActive))
+            return ApiProblem(409, "External identity is inactive.", "external_identity_inactive");
+        if (await db.WorkforcePeople.AnyAsync(x => x.Id != personId && x.IsActive &&
+            (x.MondayIdentityId == person.MondayIdentityId ||
+                person.VrMaisIdentityId != null && x.VrMaisIdentityId == person.VrMaisIdentityId), cancellationToken))
+            return ApiProblem(409, "External identity is already associated.", "external_identity_already_mapped");
+        var invitation = await db.Invitations.Where(x => x.WorkforcePersonId == personId)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!person.IsActive)
+        {
+            var now = clock.UtcNow;
+            if (person.UserId is { } userId)
+            {
+                await db.LockUserAsync(userId, cancellationToken);
+                var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId &&
+                    x.OrganizationId == scopedOrganizationId, cancellationToken);
+                if (user is null || user.Status != UserStatus.Archived ||
+                    !string.Equals(user.NormalizedEmail, person.Email, StringComparison.OrdinalIgnoreCase))
+                    return ApiProblem(409, "Account cannot be reactivated.", "account_reactivation_conflict");
+                user.Status = UserStatus.Active;
+                user.UpdatedAt = now;
+            }
+            else
+            {
+                await invitations.EnsureAllowedEmailAsync(person.Email, cancellationToken);
+                var email = await invitations.ReserveEmailAsync(person.Email, cancellationToken);
+                var organization = await db.Organizations.SingleAsync(x => x.Id == scopedOrganizationId, cancellationToken);
+                invitation = invitations.Create(organization, person.Email, email, UserRole.User,
+                    [], CurrentUserId, person.Id);
+            }
+            person.IsActive = true;
+            person.UpdatedAt = now;
+            await db.SaveChangesAsync(cancellationToken);
+            await audit.WriteAsync("time_control.workforce_person_reactivated", scopedOrganizationId,
+                CurrentUserId, details: new { workforcePersonId = person.Id, person.UserId,
+                    person.EmploymentType, invitationId = invitation?.Id }, ipAddress: IpAddress,
+                cancellationToken: cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(ToResponse(person, invitation));
     }
 
     [HttpPatch("{personId:guid}/employment-type")]

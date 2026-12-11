@@ -42,7 +42,24 @@ public sealed class PersonalOverviewService(AppDbContext db, IClock clock, Fresh
         var sourceDays = result.Days.Select((day, index) => new PersonalSourceDay(day.Day,
             available.TryGetValue(ExternalWorkforceSource.VrMais, out var vr) ? vr[index].VrSeconds : null,
             available.TryGetValue(ExternalWorkforceSource.Monday, out var monday) ? monday[index].MondaySeconds : null)).ToArray();
-        return PersonalOverviewProjection.FromAnalysis(period, result, sourceDays);
+        IReadOnlyList<LimitsPanelMondayTask> liveTasks = [];
+        if (period == AnalysisPeriod.Daily && snapshots.TryGetValue(ExternalWorkforceSource.Monday, out var mondaySnapshot) &&
+            mondaySnapshot.Complete && mondaySnapshot.From <= window.From && mondaySnapshot.To >= window.To)
+        {
+            var mondayRecords = mondaySnapshot.Records.Where(x => x.ExternalIdentityId == person.MondayIdentity.ExternalId)
+                .Select(x => new WorkforceTimeRecord
+                {
+                    OrganizationId = organizationId, ExternalIdentityId = person.MondayIdentityId,
+                    Source = ExternalWorkforceSource.Monday, ExternalKey = x.ExternalKey, WorkDate = x.WorkDate,
+                    StartedAt = x.StartedAt, EndedAt = x.EndedAt, DurationSeconds = x.DurationSeconds,
+                    State = x.State, Title = x.Title, LastSyncedAt = cutoff
+                });
+            liveTasks = TimeAnalysisEngine.MondaySessions(window.From, cutoff, mondayRecords)
+                .Select(x => new LimitsPanelMondayTask(x.Title, x.DurationSeconds,
+                    x.StartedAt, x.EndedAt, x.Running)).ToArray();
+        }
+        return PersonalOverviewProjection.FromAnalysis(period, result, sourceDays)
+            with { MondayTasks = liveTasks };
 
         PersonalOverviewResponse Unavailable(PersonalOverviewStatus status)
             => new(period, cutoff, PersonalOverviewProjection.Periods(cutoff), status, null, [], []);

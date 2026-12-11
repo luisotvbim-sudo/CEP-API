@@ -657,8 +657,14 @@ namespace CepApi.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<DateOnly?>("PanelFrom")
+                        .HasColumnType("date");
+
                     b.Property<Guid?>("PanelPersonId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("PanelTo")
+                        .HasColumnType("date");
 
                     b.Property<string>("Period")
                         .IsRequired()
