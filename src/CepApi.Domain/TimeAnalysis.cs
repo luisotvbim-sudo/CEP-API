@@ -177,6 +177,7 @@ public static class TimeAnalysisEngine
         try
         {
             using var document = JsonDocument.Parse(row.DetailsJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
             if (!document.RootElement.TryGetProperty("timeCards", out var values) || values.ValueKind != JsonValueKind.Array)
                 return partial ? null : row.DurationSeconds;
             var punches = new List<DateTimeOffset>();

@@ -57,7 +57,8 @@ public sealed class HoursSummaryService(AppDbContext db)
                 x.TeamId == scopeTeamId && x.UserId == p.UserId && x.EffectiveFrom <= today &&
                 (x.EffectiveTo == null || x.EffectiveTo >= today)));
         var people = await scope.OrderBy(x => x.DisplayName).ThenBy(x => x.Id)
-            .Select(x => new { x.Id, x.UserId, x.DisplayName, x.MondayIdentityId, x.VrMaisIdentityId })
+            .Select(x => new { x.Id, x.UserId, x.DisplayName, x.MondayIdentityId, x.VrMaisIdentityId,
+                ProfilesActive = x.MondayIdentity.IsActive && x.VrMaisIdentity.IsActive })
             .ToListAsync(cancellationToken);
         var records = await db.WorkforceTimeRecords.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && x.WorkDate >= from && x.WorkDate <= to && !x.IsRemoved &&
@@ -74,8 +75,15 @@ public sealed class HoursSummaryService(AppDbContext db)
         var summaries = people.Select(person =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, tolerance,
-                byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]));
+            var rows = byIdentity[person.MondayIdentityId].Concat(byIdentity[person.VrMaisIdentityId]).ToArray();
+            var activity = rows.Where(HoursPercentage.HasActivity).Select(x => x.WorkDate).ToHashSet();
+            var observed = rows.Where(x => x.State != "missing").Select(x => x.WorkDate).ToHashSet();
+            var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, tolerance, rows)
+                .Select(day => day with
+                {
+                    Issues = day.Issues.Concat(HoursPercentage.Calculate([day], activity, observed,
+                        person.ProfilesActive).Reasons).Distinct().Order(StringComparer.Ordinal).ToArray()
+                }).ToArray();
             return new PersonDays(person.Id, person.UserId, person.DisplayName, days);
         }).ToArray();
         var peopleByUser = summaries.ToLookup(x => x.UserId);

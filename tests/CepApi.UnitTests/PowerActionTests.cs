@@ -45,6 +45,10 @@ public sealed class PowerActionTests
     [InlineData("coverage")]
     [InlineData("missing_vr")]
     [InlineData("bad_punches")]
+    [InlineData("json_array")]
+    [InlineData("json_null")]
+    [InlineData("json_number")]
+    [InlineData("json_string")]
     public async Task Unknown_data_never_allows_an_action(string failure)
     {
         var person = Person();
@@ -92,7 +96,15 @@ public sealed class PowerActionTests
                 rows.Add(source == ExternalWorkforceSource.Monday
                     ? new(ids.Single(), "session", from, start, Cutoff.AddSeconds(delta), 0, "closed", null, null, null)
                     : new(ids.Single(), "vr-day", from, null, null, 0, "reported", null, null,
-                        failure == "bad_punches" ? "{\"timeCards\":[\"bad\"]}" : "{\"timeCards\":[\"08:00\"]}"));
+                        failure switch
+                        {
+                            "bad_punches" => "{\"timeCards\":[\"bad\"]}",
+                            "json_array" => "[]",
+                            "json_null" => "null",
+                            "json_number" => "123",
+                            "json_string" => "\"unexpected\"",
+                            _ => "{\"timeCards\":[\"08:00\"]}"
+                        }));
             // Positive delta uses an earlier VR entry rather than future Monday time.
             if (delta > 0)
             {

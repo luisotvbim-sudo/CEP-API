@@ -42,7 +42,17 @@ public sealed class HoursPanelController(AppDbContext db, HoursPanelService pane
         var report = await panel.ReadAsync(ScopedOrganizationId, request.From, request.To, clock.UtcNow, ct);
         var recipients = await Recipients(report, request, ct);
         await transaction.CommitAsync(ct);
-        return Ok(new HoursPanelPreview(recipients, report.People.Count - recipients.Length));
+        return Ok(new HoursPanelPreview(recipients, report.People.Count - recipients.Length)
+        {
+            Exclusions = report.People.Where(x => !recipients.Any(r => r.PersonId == x.Id)).Select(person =>
+            {
+                var percentage = request.Day is { } day ? person.Days.Single(x => x.Day == day).Percentage : person.Percentage;
+                var reasons = percentage.NotificationBlockReasons.ToList();
+                var value = request.Criterion == "balance" ? percentage.BalancePercent : percentage.DivergencePercent;
+                if (value.HasValue && !percentage.Exceeds(request.Criterion)) reasons.Add("below_limit");
+                return new HoursPanelExclusion(person.Id, person.Name, reasons.Distinct().ToArray());
+            }).ToArray()
+        });
     }
 
     [HttpPost("send")]
@@ -97,13 +107,13 @@ public sealed class HoursPanelController(AppDbContext db, HoursPanelService pane
                     ? panelPerson.Days.Single(d => d.Day == selectedDay).Percentage : panelPerson.Percentage;
                 var days = raw.People.Single(x => x.Id == person.Id).Days.Where(x =>
                     (request.Day is null || x.Day == request.Day) &&
-                    panelPerson.Days.Any(d => d.Day == x.Day && d.Percentage.ExcludedDays == 0)).ToArray();
+                    panelPerson.Days.Any(d => d.Day == x.Day && d.Percentage.ComparableDays > 0)).ToArray();
                 var totals = HoursTotals.Sum(days);
                 var assessment = new HoursPanelAssessment(request.Criterion,
                     (request.Criterion == "balance" ? percentage.BalancePercent : percentage.DivergencePercent)!.Value,
                     HoursPercentage.Limit, percentage.BaseSeconds!.Value, percentage.ExcludedDays);
                 var analysis = new TimeAnalysisResponse(request.Day ?? request.From, request.Day ?? request.To,
-                    now, settings.ToleranceMinutes, days, totals.VrSeconds, totals.MondaySeconds,
+                    now, settings.ToleranceMinutes, days, totals.ComparableVrSeconds, totals.ComparableMondaySeconds,
                     totals.DeltaSeconds, totals.AbsoluteDivergenceSeconds, true, settings.Version, [], assessment);
                 var saved = new TimeAnalysisReport { OrganizationId = org, DispatchId = dispatch.Id,
                     WorkforcePersonId = person.Id, UserId = person.UserId!.Value,
@@ -139,9 +149,9 @@ public sealed class HoursPanelController(AppDbContext db, HoursPanelService pane
             var percentage = request.Day is { } day ? person.Days.Single(x => x.Day == day).Percentage : person.Percentage;
             var value = request.Criterion == "balance" ? percentage.BalancePercent : percentage.DivergencePercent;
             return (person, percentage, value);
-        }).Where(x => x.percentage.Exceeds(request.Criterion))
+        }).Where(x => x.percentage.NotificationBlockReasons.Count == 0 && x.percentage.Exceeds(request.Criterion))
           .Select(x => new HoursPanelRecipient(x.person.Id, x.person.Name,
-              $"{Context(request)}. Índice apurado: {x.value!.Value.ToString("0.######", CultureInfo.InvariantCulture).Replace('.', ',')}%. Confira seus registros no CEP Horas."))
+              $"{Context(request)}. Dias úteis fechados até {report.ClosedThrough:dd/MM/yyyy}. Índice apurado: {x.value!.Value.ToString("0.######", CultureInfo.InvariantCulture).Replace('.', ',')}%. Confira seus registros no CEP Horas."))
           .ToArray();
     }
 

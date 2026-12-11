@@ -19,20 +19,28 @@ public sealed class HoursPanelService(AppDbContext db, HoursSummaryService summa
         var report = await summary.ReadAsync(organizationId, from, to, now, ct);
         var records = await db.WorkforceTimeRecords.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId && !x.IsRemoved && x.WorkDate >= from && x.WorkDate <= to)
-            .Select(x => new { x.ExternalIdentityId, x.WorkDate }).Distinct().ToListAsync(ct);
+            .ToListAsync(ct);
         var people = await db.WorkforcePeople.AsNoTracking().Where(x => x.OrganizationId == organizationId)
-            .Select(x => new { x.Id, x.MondayIdentityId, x.VrMaisIdentityId }).ToDictionaryAsync(x => x.Id, ct);
-        var dates = records.ToLookup(x => x.ExternalIdentityId, x => x.WorkDate);
+            .Select(x => new { x.Id, x.MondayIdentityId, x.VrMaisIdentityId,
+                ProfilesActive = x.MondayIdentity.IsActive && x.VrMaisIdentity.IsActive }).ToDictionaryAsync(x => x.Id, ct);
+        var eligible = await db.ActiveNotificationRecipients(organizationId, null).Select(x => x.Id).ToArrayAsync(ct);
+        var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
         var panel = new HoursPanelResponse(from, to, now, HoursPercentage.Limit, PersonalOverviewProjection.Periods(now), report.People.Select(person =>
         {
             var identities = people[person.Id];
-            var recorded = dates[identities.MondayIdentityId].Concat(dates[identities.VrMaisIdentityId]).ToHashSet();
-            var included = person.Days.Where(day => HoursPercentage.Includes(day, recorded)).ToArray();
-            return new HoursPanelPerson(person.Id, person.Name, HoursTotals.Sum(included),
-                HoursPercentage.Calculate(person.Days, recorded), person.Days.Select(day =>
-                    new HoursPanelDay(day.Day, HoursTotals.Sum(included.Where(x => x.Day == day.Day)),
-                        HoursPercentage.Calculate([day], recorded))).ToArray());
-        }).ToArray());
+            var rows = byIdentity[identities.MondayIdentityId].Concat(byIdentity[identities.VrMaisIdentityId]).ToArray();
+            var activity = rows.Where(HoursPercentage.HasActivity).Select(x => x.WorkDate).ToHashSet();
+            var observed = rows.Where(x => x.State != "missing").Select(x => x.WorkDate).ToHashSet();
+            HoursPercentage Percentage(IReadOnlyList<TimeAnalysisDay> days) => HoursPercentage.Calculate(days,
+                activity, observed, identities.ProfilesActive, eligible.Contains(person.Id));
+            return new HoursPanelPerson(person.Id, person.Name, HoursTotals.Sum(person.Days),
+                Percentage(person.Days), person.Days.Select(day =>
+                    new HoursPanelDay(day.Day, HoursTotals.Sum([day]), Percentage([day]))).ToArray());
+        }).ToArray())
+        {
+            ClosedThrough = from < TimeAnalysisEngine.LocalDate(now)
+                ? (to < TimeAnalysisEngine.LocalDate(now) ? to : TimeAnalysisEngine.LocalDate(now).AddDays(-1)) : null
+        };
         return new(panel, report);
     }
 }
