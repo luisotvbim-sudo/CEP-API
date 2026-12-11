@@ -2,12 +2,14 @@
 
 Coordenação: [Issue #68](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/issues/68), demanda pai #67. Base `672721904c10325ef1434c2ebdf4df3f9a6d7429`; primeiro commit executável `109057ce2bf6fb9dfb8e3e8425f1ca59cf28fb10`. Contratos: [painel](hours-percentage-panel.md) e [resumo](hours-summary.md).
 
-A correção explicita bases pareadas, mantém índice parcial conhecido e separa limite de elegibilidade para avisos. O anexo usa os mesmos dias do índice. Não houve mudança de entidades, migrations, motor estrito de análise, regras de batidas ímpares, energia ou Windows.
+A correção explicita bases pareadas, mantém índice parcial conhecido e separa limite de elegibilidade para avisos. O anexo usa os mesmos dias do índice. Não houve mudança de entidades, migrations, regras estritas de cálculo, batidas ímpares, energia ou Windows.
+
+QA independente identificou posteriormente JSON legado válido com raiz fora de objeto (`[]`, `null`, número ou string). O classificador trata esses dados como atividade desconhecida; o leitor estrito VR retorna nulo em vez de lançar exceção. Esse endurecimento contra nulos mantém a decisão de energia inconclusiva e não libera ações. As formas válidas e as regras de batidas não mudam. A prévia só usa `below_limit` quando o percentual é conhecido; base zero e ausência de comparação conservam seus motivos precisos.
 
 ## Validação executada
 
 - `dotnet build CEP-API.sln -m:1`: passou, zero avisos/erros.
-- `dotnet test tests/CepApi.UnitTests -m:1`: 162 testes aprovados.
+- `dotnet test tests/CepApi.UnitTests -m:1`: 170 testes aprovados após o endurecimento das raízes JSON (162 na primeira entrega).
 - `dotnet test tests/CepApi.IntegrationTests --filter 'FullyQualifiedName~Hours' -m:1`: 3 testes aprovados, PostgreSQL 17 via Testcontainers descartáveis.
 - `dotnet test tests/CepApi.IntegrationTests --no-build --no-restore -m:1`: 99 testes aprovados, incluindo isolamento, sessões, energia, notificações e projeções.
 - `dotnet ef migrations has-pending-model-changes --no-build --project src/CepApi.Infrastructure --startup-project src/CepApi.Api`: nenhuma mudança pendente.

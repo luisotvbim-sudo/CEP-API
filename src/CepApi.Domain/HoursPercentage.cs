@@ -35,6 +35,7 @@ public sealed record HoursPercentage(long? BaseSeconds, decimal? BalancePercent,
         try
         {
             using var json = JsonDocument.Parse(row.DetailsJson);
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return true;
             return json.RootElement.TryGetProperty("timeCards", out var cards) &&
                 (cards.ValueKind != JsonValueKind.Array || cards.GetArrayLength() > 0) || row.DurationSeconds is null or < 0;
         }

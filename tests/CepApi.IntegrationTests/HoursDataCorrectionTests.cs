@@ -104,7 +104,14 @@ public sealed class HoursDataCorrectionTests(SecurityFixture fixture) : IClassFi
         Assert.Equal(eligibleId, Assert.Single(preview.Recipients).PersonId);
         Assert.Contains(preview.Exclusions, x => x.PersonId == incompleteId && x.Reasons.Contains("incomplete_activity"));
         var todayPreview = await client.PostAsJsonAsync(route + "/preview", request with { Day = today }, SecurityFixture.Json, ct);
-        Assert.Empty((await todayPreview.Content.ReadFromJsonAsync<HoursPanelPreview>(SecurityFixture.Json, ct))!.Recipients);
+        var todayData = (await todayPreview.Content.ReadFromJsonAsync<HoursPanelPreview>(SecurityFixture.Json, ct))!;
+        Assert.Empty(todayData.Recipients);
+        Assert.All(todayData.Exclusions, x => Assert.DoesNotContain("below_limit", x.Reasons));
+        var zeroPreview = await client.PostAsJsonAsync(route + "/preview", request with { Day = tuesday }, SecurityFixture.Json, ct);
+        var zeroData = (await zeroPreview.Content.ReadFromJsonAsync<HoursPanelPreview>(SecurityFixture.Json, ct))!;
+        var zeroExclusion = zeroData.Exclusions.Single(x => x.PersonId == eligibleId);
+        Assert.Contains("zero_base", zeroExclusion.Reasons);
+        Assert.DoesNotContain("below_limit", zeroExclusion.Reasons);
         var dailyPreview = await client.PostAsJsonAsync(route + "/preview", request with { Day = monday }, SecurityFixture.Json, ct);
         var daily = (await dailyPreview.Content.ReadFromJsonAsync<HoursPanelPreview>(SecurityFixture.Json, ct))!;
         Assert.Contains(daily.Recipients, x => x.PersonId == incompleteId);

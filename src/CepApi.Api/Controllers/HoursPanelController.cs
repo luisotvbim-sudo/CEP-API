@@ -48,7 +48,8 @@ public sealed class HoursPanelController(AppDbContext db, HoursPanelService pane
             {
                 var percentage = request.Day is { } day ? person.Days.Single(x => x.Day == day).Percentage : person.Percentage;
                 var reasons = percentage.NotificationBlockReasons.ToList();
-                if (!percentage.Exceeds(request.Criterion)) reasons.Add("below_limit");
+                var value = request.Criterion == "balance" ? percentage.BalancePercent : percentage.DivergencePercent;
+                if (value.HasValue && !percentage.Exceeds(request.Criterion)) reasons.Add("below_limit");
                 return new HoursPanelExclusion(person.Id, person.Name, reasons.Distinct().ToArray());
             }).ToArray()
         });

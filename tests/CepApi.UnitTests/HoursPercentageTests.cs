@@ -118,6 +118,23 @@ public sealed class HoursPercentageTests
     }
 
     [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    [InlineData("123")]
+    [InlineData("\"unexpected\"")]
+    public void Invalid_details_root_remains_unknown_without_crashing(string details)
+    {
+        var day = new DateOnly(2026, 12, 7);
+        var row = new WorkforceTimeRecord { ExternalKey = "synthetic", Source = ExternalWorkforceSource.VrMais,
+            WorkDate = day, State = "reported", DurationSeconds = null, DetailsJson = details };
+        Assert.True(HoursPercentage.HasActivity(row));
+        var result = TimeAnalysisEngine.SummarizeImportedDay(day, TimeAnalysisEngine.StartOfDay(day.AddDays(1)), 30, [row]);
+        Assert.Null(result.VrSeconds);
+        Assert.Null(result.DeltaSeconds);
+        Assert.Contains("incomplete", result.Issues);
+    }
+
+    [Theory]
     [InlineData("missing", null, null, false)]
     [InlineData("reported", 0, "{\"timeCards\":[]}", false)]
     [InlineData("reported", 0, "{\"timeCards\":[\"08:00\"]}", true)]
