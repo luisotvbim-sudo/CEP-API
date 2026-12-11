@@ -34,9 +34,10 @@ public static class PersonalOverviewProjection
     }
 
     public static IReadOnlyList<PersonalOverviewPeriod> Periods(DateTimeOffset cutoff)
-        => Enum.GetValues<AnalysisPeriod>().Select(period =>
+        => Enum.GetValues<AnalysisPeriod>().Where(period => period != AnalysisPeriod.Custom).Select(period =>
         {
             var window = TimeAnalysisEngine.ResolvePeriod(period, cutoff);
             return new PersonalOverviewPeriod(period, window.From, window.To);
         }).ToArray();
 }
+

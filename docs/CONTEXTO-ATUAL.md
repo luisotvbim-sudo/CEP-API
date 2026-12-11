@@ -1,5 +1,7 @@
 # Contexto atual — CEP-API
 
+Aditivo de 11/12/2026: [painel de percentuais de Horas](hours-percentage-panel.md), com regras, qualidade, autorização, notificações por período/dia e requisito de rollback compatível. O contrato não altera a análise ao vivo, a tolerância em minutos ou a energia.
+
 Política de senha alterada por solicitação do responsável em 05/10/2026: mínimo de 6 e máximo de 200 caracteres para ativação, recuperação e troca. Identity usa mínimo de 6, sem exigir dígitos, maiúsculas, minúsculas ou símbolos. Front e mensagens de convite acompanham a regra; sem migration ou troca das senhas existentes.
 
 Revisão: 06/10/2026. Os PRs #26 (leitura VR de hoje) e #27 (histórico pessoal e janela de 20 dias) foram integrados à `main` e publicados na API sob `78a71e4c6d63e618a221dd9b14eb66328ec0efa2`. A [evidência de publicação](RELEASE-API-2026-10-06.md) distingue SHA, imagem, health e limites das fontes. Para retomada: leia [instruções](../AGENTS.md), [índice](README.md), [especificação](conciliacao-horas/especificacao-funcional.md) e [decisões/pendências](DECISOES-PENDENCIAS.md).

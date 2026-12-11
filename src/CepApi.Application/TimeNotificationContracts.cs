@@ -16,4 +16,4 @@ public sealed record TimeDispatchPreviewResponse(DateOnly From, DateOnly To, Dat
 public sealed record TimeAnalysisSourceResponse(ExternalWorkforceSource Source, string Status, string? ErrorCode, DateTimeOffset ObservedAt);
 public sealed record TimeAnalysisResponse(DateOnly From, DateOnly To, DateTimeOffset Cutoff, int ToleranceMinutes,
     IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds, long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues,
-    Guid SettingsVersion, IReadOnlyList<TimeAnalysisSourceResponse> Sources);
+    Guid SettingsVersion, IReadOnlyList<TimeAnalysisSourceResponse> Sources, HoursPanelAssessment? PercentageAssessment = null);

@@ -83,6 +83,7 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
         value = (await client.GetFromJsonAsync<PersonalOverviewResponse>(Route, SecurityFixture.Json, Ct))!;
         Assert.Equal(PersonalOverviewStatus.InactiveIdentity, value.Status); Assert.Null(value.Analysis);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(Route + "?period=999", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(Route + "?period=custom", Ct)).StatusCode);
         var system = await fixture.CreateUserAsync(UserRole.SystemAdmin);
         tokens = await fixture.LoginAsync(client, system.Email!);
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);

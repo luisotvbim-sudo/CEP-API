@@ -23,7 +23,8 @@ public sealed class PersonalOverviewController(PersonalOverviewService overview)
         [FromQuery] AnalysisPeriod period = AnalysisPeriod.Daily, CancellationToken cancellationToken = default)
     {
         Response.Headers.CacheControl = "no-store";
-        if (!Enum.IsDefined(period)) return ApiProblem(400, "Choose an official analysis period.", "invalid_analysis_period");
+        if (!Enum.IsDefined(period) || period == AnalysisPeriod.Custom)
+            return ApiProblem(400, "Choose an official analysis period.", "invalid_analysis_period");
         if (CurrentOrganizationId is not { } organizationId)
             return ApiProblem(403, "An operational organization is required.", "forbidden");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
