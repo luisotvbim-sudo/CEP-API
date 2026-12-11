@@ -1112,324 +1112,6 @@
         }
       }
     },
-    "/api/v1/organization/users": {
-      "get": {
-        "tags": [
-          "OrganizationUsers"
-        ],
-        "parameters": [
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/UserStatus"
-            }
-          },
-          {
-            "name": "role",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/UserRole"
-            }
-          },
-          {
-            "name": "product",
-            "in": "query",
-            "schema": {
-              "$ref": "#/components/schemas/Product"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20
-            }
-          },
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponsePagedResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponsePagedResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponsePagedResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/organization/invitations": {
-      "post": {
-        "tags": [
-          "OrganizationUsers"
-        ],
-        "parameters": [
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteUserRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteUserRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/InviteUserRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvitationResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvitationResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvitationResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "OrganizationUsers"
-        ],
-        "parameters": [
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InvitationResponse"
-                  }
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InvitationResponse"
-                  }
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InvitationResponse"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/organization/invitations/{invitationId}/resend": {
-      "post": {
-        "tags": [
-          "OrganizationUsers"
-        ],
-        "parameters": [
-          {
-            "name": "invitationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/organization/invitations/{invitationId}": {
-      "delete": {
-        "tags": [
-          "OrganizationUsers"
-        ],
-        "parameters": [
-          {
-            "name": "invitationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/organization/users/{userId}": {
-      "patch": {
-        "tags": [
-          "OrganizationUsers"
-        ],
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "organizationId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateUserRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateUserRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateUserRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/admin/organizations": {
       "get": {
         "tags": [
@@ -1753,6 +1435,324 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserResponsePagedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/users": {
+      "get": {
+        "tags": [
+          "OrganizationUsers"
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UserStatus"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UserRole"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Product"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponsePagedResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponsePagedResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponsePagedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/invitations": {
+      "post": {
+        "tags": [
+          "OrganizationUsers"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteUserRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteUserRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "OrganizationUsers"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationResponse"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationResponse"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvitationResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organization/invitations/{invitationId}/resend": {
+      "post": {
+        "tags": [
+          "OrganizationUsers"
+        ],
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/organization/invitations/{invitationId}": {
+      "delete": {
+        "tags": [
+          "OrganizationUsers"
+        ],
+        "parameters": [
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/organization/users/{userId}": {
+      "patch": {
+        "tags": [
+          "OrganizationUsers"
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "organizationId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
                 }
               }
             }
@@ -4509,6 +4509,30 @@
         },
         "additionalProperties": false
       },
+      "HoursPanelExclusion": {
+        "required": [
+          "personId",
+          "name",
+          "reasons"
+        ],
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "HoursPanelNoticeRequest": {
         "required": [
           "requestId",
@@ -4577,7 +4601,8 @@
       "HoursPanelPreview": {
         "required": [
           "recipients",
-          "excludedCount"
+          "excludedCount",
+          "exclusions"
         ],
         "type": "object",
         "properties": {
@@ -4590,6 +4615,12 @@
           "excludedCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoursPanelExclusion"
+            }
           }
         },
         "additionalProperties": false
@@ -4622,7 +4653,8 @@
           "generatedAt",
           "limitPercent",
           "periods",
-          "people"
+          "people",
+          "closedThrough"
         ],
         "type": "object",
         "properties": {
@@ -4653,6 +4685,10 @@
             "items": {
               "$ref": "#/components/schemas/HoursPanelPerson"
             }
+          },
+          "closedThrough": {
+            "type": "string",
+            "format": "date"
           }
         },
         "additionalProperties": false
@@ -4681,7 +4717,23 @@
           "balancePercent",
           "divergencePercent",
           "excludedDays",
-          "incompleteDays"
+          "incompleteDays",
+          "comparableDays",
+          "inProgressDays",
+          "noActivityDays",
+          "unobservedDays",
+          "zeroBaseDays",
+          "inactiveProfileDays",
+          "status",
+          "reasons",
+          "notificationBlockReasons",
+          "comparableMondaySeconds",
+          "comparableVrSeconds",
+          "deltaSeconds",
+          "absoluteDivergenceSeconds",
+          "aboveBalanceLimit",
+          "aboveDivergenceLimit",
+          "isNotificationEligible"
         ],
         "type": "object",
         "properties": {
@@ -4707,6 +4759,77 @@
           "incompleteDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "comparableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgressDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "noActivityDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unobservedDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zeroBaseDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inactiveProfileDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notificationBlockReasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "comparableMondaySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "comparableVrSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "deltaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "absoluteDivergenceSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "aboveBalanceLimit": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "aboveDivergenceLimit": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "isNotificationEligible": {
+            "type": "boolean",
+            "readOnly": true
           }
         },
         "additionalProperties": false
@@ -4887,7 +5010,9 @@
           "mondayDays",
           "vrDays",
           "comparableDays",
-          "aboveToleranceDays"
+          "aboveToleranceDays",
+          "comparableMondaySeconds",
+          "comparableVrSeconds"
         ],
         "type": "object",
         "properties": {
@@ -4930,6 +5055,16 @@
           "aboveToleranceDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "comparableMondaySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "comparableVrSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6558,10 +6693,10 @@
       "name": "OrganizationDesktopTelemetry"
     },
     {
-      "name": "OrganizationUsers"
+      "name": "Organizations"
     },
     {
-      "name": "Organizations"
+      "name": "OrganizationUsers"
     },
     {
       "name": "PasswordRecovery"

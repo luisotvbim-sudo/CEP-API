@@ -26,7 +26,7 @@ public sealed class HoursSummarySchemaFilter : ISchemaFilter
             type != typeof(HoursPanelDay) && type != typeof(HoursPercentage) &&
             type != typeof(HoursPanelPreview) && type != typeof(HoursPanelRecipient) &&
             type != typeof(HoursPanelSent) && type != typeof(HoursPanelNoticeRequest) &&
-            type != typeof(HoursPanelAssessment)) return;
+            type != typeof(HoursPanelAssessment) && type != typeof(HoursPanelExclusion)) return;
         if (input is not OpenApiSchema schema || schema.Properties is null) return;
         schema.Required = schema.Properties.Keys.ToHashSet();
         foreach (var pair in schema.Properties)
