@@ -76,11 +76,19 @@ internal sealed class WorkforceDirectorySyncService(
                 "An associated active Monday identity is required for this synchronization.");
 
         await CompleteInterruptedBatchesAsync(organizationId, cancellationToken);
-        var batch = await StartBatchAsync(organizationId, requestedByUserId, cancellationToken);
 
         var period = WorkforceHistoryPolicy.SyncPeriod(clock.UtcNow, refreshDirectory);
         if (days is > 0 and <= WorkforceHistoryPolicy.ManualSyncDays)
             period.From = period.To.AddDays(1 - days.Value);
+        if (!refreshDirectory && (visibleUserIds is not null || requestedByUserId == Guid.Empty))
+        {
+            // Revisit the last business day after midnight, even if its latest snapshot was partial.
+            var holidays = await db.Set<TimeControlHoliday>().AsNoTracking()
+                .Where(x => x.CountsAsHoliday && x.Date < period.To)
+                .Select(x => x.Date).ToArrayAsync(cancellationToken);
+            period = WorkforceHistoryPolicy.IncludePreviousBusinessDay(period, holidays);
+        }
+        var batch = await StartBatchAsync(organizationId, requestedByUserId, cancellationToken);
         using var fetchCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var budgets = batch.Sources.ToDictionary(run => run.Source, _ =>
         {

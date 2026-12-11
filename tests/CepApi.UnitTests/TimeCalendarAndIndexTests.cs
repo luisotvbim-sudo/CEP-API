@@ -31,7 +31,7 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
-    public void Imported_empty_clt_day_requires_vr_coverage_including_today()
+    public void Imported_empty_clt_closed_day_requires_coverage_and_today_remains_incomplete()
     {
         var yesterday = new DateOnly(2026, 9, 30);
         var closed = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(yesterday, yesterday,
@@ -50,8 +50,8 @@ public sealed class TimeCalendarAndIndexTests
         var open = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today,
             Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true, vrCovered: _ => true));
         Assert.True(open.Partial);
-        Assert.Equal("folga", open.Status);
-        Assert.Equal(1, TimeAnalysisEngine.Aggregate(today, today, Cutoff,
+        Assert.Equal("incomplete", open.Status);
+        Assert.Equal(0, TimeAnalysisEngine.Aggregate(today, today, Cutoff,
             new TimeAnalysisRules(), [open]).Folgas);
         var uncovered = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today,
             Cutoff, 30, [], EmploymentType.Clt, useStoredToday: true));
@@ -108,7 +108,7 @@ public sealed class TimeCalendarAndIndexTests
     }
 
     [Fact]
-    public void Imported_missing_vr_day_with_monday_is_sem_ponto_and_today_keeps_t21_partial_rest()
+    public void Imported_missing_vr_day_with_monday_is_sem_ponto_and_empty_today_is_incomplete()
     {
         var day = new DateOnly(2026, 9, 30);
         var worked = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(day, day, Cutoff, 30,
@@ -122,7 +122,7 @@ public sealed class TimeCalendarAndIndexTests
         var partial = Assert.Single(TimeAnalysisEngine.SummarizeImportedDays(today, today, Cutoff, 30,
             [MissingVr(today)], useStoredToday: true, vrCovered: _ => true));
         Assert.True(partial.Partial);
-        Assert.Equal("folga", partial.Status);
+        Assert.Equal("incomplete", partial.Status);
         Assert.Equal(0, partial.VrSeconds);
     }
 

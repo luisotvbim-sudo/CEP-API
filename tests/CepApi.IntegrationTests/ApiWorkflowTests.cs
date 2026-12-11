@@ -232,8 +232,18 @@ public sealed class ApiWorkflowTests
             "/api/v1/me/time-control/refresh", null, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, memberSync.StatusCode);
         var memberSyncBatch = (await memberSync.Content.ReadFromJsonAsync<WorkforceSyncResponse>(Json, cancellationToken))!;
-        Assert.All(memberSyncBatch.Sources, source =>
-            Assert.Equal(source.CoverageTo, source.CoverageFrom));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var holidays = await db.Set<TimeControlHoliday>().AsNoTracking()
+                .Where(x => x.CountsAsHoliday).Select(x => x.Date).ToArrayAsync(cancellationToken);
+            Assert.All(memberSyncBatch.Sources, source =>
+            {
+                var today = source.CoverageTo!.Value;
+                var expectedPeriod = WorkforceHistoryPolicy.IncludePreviousBusinessDay((today, today), holidays);
+                Assert.Equal(expectedPeriod.From, source.CoverageFrom);
+            });
+        }
         Assert.Equal(["monday-42"], mondaySource.TimeRequests.Last().ExternalIds);
         Assert.Equal(["vr-84"], vrSource.TimeRequests.Last().ExternalIds);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(

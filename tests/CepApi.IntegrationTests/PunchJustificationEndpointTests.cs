@@ -45,14 +45,16 @@ public sealed class PunchJustificationEndpointTests(SecurityFixture fixture) : I
             Person(outsider.Id, EmploymentType.Clt);
             await db.SaveChangesAsync(ct);
         }
-        var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
-        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+        var today = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
+        DateOnly day;
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            while (await db.Set<TimeControlHoliday>().AnyAsync(x => x.Date == day && x.CountsAsHoliday, ct))
-                day = day.AddDays(-1);
+            var holidays = await db.Set<TimeControlHoliday>().AsNoTracking()
+                .Where(x => x.CountsAsHoliday).Select(x => x.Date).ToArrayAsync(ct);
+            day = WorkforceHistoryPolicy.IncludePreviousBusinessDay((today, today), holidays).From;
         }
+        Assert.InRange(day, today.AddDays(-6), today.AddDays(-1));
         var basePath = "/api/v1/me/time-control/punch-justifications";
         using var client = fixture.Client();
         async Task Login(string email)
@@ -62,7 +64,7 @@ public sealed class PunchJustificationEndpointTests(SecurityFixture fixture) : I
         }
         await Login(member.Email!);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(basePath,
-            new CreatePunchJustificationRequest(day.AddDays(1), "08:00"), ct)).StatusCode);
+            new CreatePunchJustificationRequest(today.AddDays(1), "08:00"), ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(basePath,
             new CreatePunchJustificationRequest(day, "8:00"), ct)).StatusCode);
         var created = await client.PostAsJsonAsync(basePath,

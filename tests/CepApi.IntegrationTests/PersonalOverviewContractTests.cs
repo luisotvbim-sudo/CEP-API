@@ -27,5 +27,11 @@ public sealed class PersonalOverviewContractTests
         Assert.Equal(8, schema.GetProperty("required").GetArrayLength());
         Assert.True(schema.GetProperty("properties").TryGetProperty("mondayTasks", out _));
         Assert.True(schema.GetProperty("properties").GetProperty("analysis").GetProperty("nullable").GetBoolean());
+        var taskSchema = root.GetProperty("components").GetProperty("schemas").GetProperty("LimitsPanelMondayTask");
+        var url = taskSchema.GetProperty("properties").GetProperty("url");
+        Assert.Equal("string", url.GetProperty("type").GetString());
+        Assert.True(url.GetProperty("nullable").GetBoolean());
+        if (taskSchema.TryGetProperty("required", out var required))
+            Assert.DoesNotContain(required.EnumerateArray(), value => value.GetString() == "url");
     }
 }

@@ -25,6 +25,7 @@ Entrada para retomada em qualquer computador. A base funcional da API publicada 
 | Histórico | [Resumo diário importado](workforce-daily-history.md) |
 | Telemetria desktop | [Descontinuada em T1](desktop-telemetry.md) |
 | Acompanhamento pessoal | [Consulta atual, situação, períodos e qualidade](personal-overview.md) |
+| Painel ADM | [Período, somatório por fonte e cobertura da comparação](limits-panel.md) |
 | Análises/avisos | [Regras aprovadas](conciliacao-horas/contrato-analises-notificacoes.md) e [rotas/processamento](time-notifications.md) |
 | Energia | [Duas rotas transitórias](power-action-check.md); [PIN descontinuado](power-admin-unlock.md) |
 | Deploy | [Produção](../deploy/README.md), [nightly](../deploy/nightly/README.md) e [monitor](../deploy/monitoring/README.md) |
@@ -49,4 +50,4 @@ README, especificação, contrato aprovado e especializados foram revisados para
 
 Trabalho entre API, Front/instalador e VM: [orquestrador](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR) e [fila de entregas](https://github.com/luisotvbim-sudo/CEP-ORQUESTRADOR/issues). Apenas referências genéricas de coordenação pertencem a este repositório; registros privados de chats/máquinas e inventário da VM permanecem no local responsável.
 
-- [Painel de limites do ADM](CONTEXTO-ATUAL.md): rotas de período e detalhe diário; schemas no [OpenAPI](openapi-current.json).
+- [Painel de limites do ADM](limits-panel.md): rotas de período, somatório e detalhe diário; schemas no [OpenAPI](openapi-current.json).

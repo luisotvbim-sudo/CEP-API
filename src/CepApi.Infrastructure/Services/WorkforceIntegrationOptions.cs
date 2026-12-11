@@ -10,6 +10,7 @@ public sealed class WorkforceIntegrationOptions
     public int AutomaticSyncEndHour { get; set; } = 20;
     public int PersonalRefreshTimeoutSeconds { get; set; } = 60;
     public int PersonalRefreshCooldownSeconds { get; set; } = 120;
+    // Retained for configuration compatibility; the previous business day is now always included.
     public bool PersonalRefreshIncludeYesterday { get; set; }
     public MondayDirectoryOptions Monday { get; set; } = new();
     public VrMaisDirectoryOptions VrMais { get; set; } = new();

@@ -6,11 +6,11 @@ Os dias são todos os dias úteis do intervalo, em ordem crescente, exceto feria
 
 `TimeAnalysisEngine.SummarizeImportedDays` prepara os registros de cada pessoa uma vez e calcula apenas as datas selecionadas. O histórico e o resumo de horas reutilizam o cálculo diário. A resposta traz durações em segundos, diferença Monday − VR, indicação de dia parcial e motivos de indisponibilidade com base nos registros importados.
 
-- CLT sem nada nas duas fontes é `folga` somente quando a cobertura individual VR inclui a data, inclusive hoje com `partial: true`; sem cobertura é `incomplete`, com VR desconhecido. Com VR sem Monday conta Monday zero. Com Monday sem batida VR coberta é `sem_ponto`, fora do índice.
-- PJ sem Monday é `dia_morto`, contado como zero frente à meta de 8h. A seleção PJ real depende da junção T2.
+- CLT sem nada nas duas fontes é `folga` somente em dia encerrado quando a cobertura individual VR inclui a data; sem cobertura é `incomplete`, com VR desconhecido. Hoje vazio é sempre `incomplete` com `partial: true`, `counted: false`, base e delta nulos, mesmo com linha VR de duração zero e batidas vazias. Com atividade VR sem Monday conta Monday zero. Com Monday sem batida VR coberta é `sem_ponto`, fora do índice.
+- PJ sem Monday é `dia_morto` após encerrar o dia, contado como zero frente à meta de 8h. Hoje sem Monday permanece `incomplete` parcial, sem base ou delta.
 - Duração nula/negativa e cronômetro aberto impedem total Monday; não se prolonga timer importado até o instante da consulta.
 - VR sem batida coberta com Monday produz `sem_ponto`; sem cobertura produz `incomplete`. VR múltiplo ou inconsistente permanece desconhecido; batidas ímpares preservam o motivo do motor.
-- Uma linha VR `missing` com duração nula e `timeCards: []` segue a mesma regra de ausência de batidas apenas se houver cobertura individual para o dia. Com Monday ausente é `folga`; com Monday positivo é `sem_ponto`, VR 0 conhecido e dia fora do índice. Sem cobertura ou com conteúdo inconsistente, permanece `incomplete`. Linhas `reported` não mudam.
+- Uma linha VR `missing` com duração nula e `timeCards: []` segue a mesma regra de ausência de batidas apenas se houver cobertura individual para o dia. Com Monday ausente em dia encerrado é `folga`; hoje vazio permanece `incomplete`. Com Monday positivo é `sem_ponto`, VR 0 conhecido e dia fora do índice. Sem cobertura ou com conteúdo inconsistente, permanece `incomplete`. Linha `reported` vazia de hoje também não gera comparação 0 = 0.
 - No dia corrente, a jornada VR fica nula, sem estimar atividade após a importação. Datas futuras ficam parciais com totais nulos.
 - Zero explicitamente válido permanece zero; diferença preserva segundos e sinal.
 - Tolerância usa a configuração global atual. Não altera relatórios persistidos anteriormente.

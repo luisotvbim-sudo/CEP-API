@@ -1,22 +1,85 @@
 using System.Net;
 using System.Net.Http.Json;
+using CepApi.Api.Controllers;
+using CepApi.Api.Services;
 using CepApi.Application;
 using CepApi.Domain;
 using CepApi.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CepApi.IntegrationTests;
 
 public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<SecurityFixture>
 {
     [Fact]
+    public async Task Personal_and_admin_days_return_only_https_monday_task_links()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var day = new DateOnly(2026, 9, 22);
+        string?[] urls = ["https://example.monday.com/boards/123/pulses/456",
+            "http://example.monday.com/boards/123", "javascript:alert(1)", null, "https://"];
+        Guid personId;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var person = new WorkforcePerson
+            {
+                OrganizationId = admin.OrganizationId!.Value, UserId = member.Id,
+                CreatedByUserId = admin.Id, DisplayName = member.DisplayName, Email = member.Email!,
+                EmploymentType = EmploymentType.Pj,
+                MondayIdentity = new()
+                {
+                    OrganizationId = admin.OrganizationId.Value, Source = ExternalWorkforceSource.Monday,
+                    DisplayName = "Monday links", ExternalId = Guid.NewGuid().ToString("N")
+                }
+            };
+            db.Add(person);
+            personId = person.Id;
+            for (var i = 0; i < urls.Length; i++)
+            {
+                var start = TimeAnalysisEngine.StartOfDay(day).AddHours(8 + i);
+                db.Add(new WorkforceTimeRecord
+                {
+                    OrganizationId = person.OrganizationId, ExternalIdentity = person.MondayIdentity,
+                    Source = ExternalWorkforceSource.Monday, ExternalKey = Guid.NewGuid().ToString("N"),
+                    WorkDate = day, State = "closed", StartedAt = start, EndedAt = start.AddHours(1),
+                    DurationSeconds = 3600, Title = $"Task {i}", Url = urls[i]
+                });
+            }
+            await db.SaveChangesAsync(ct);
+        }
+        var range = $"from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}";
+        using var client = fixture.Client();
+        var token = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        var adminDays = (await client.GetFromJsonAsync<LimitsPanelDaysResponse>(
+            $"/api/v1/organization/time-control/limits-panel/{personId}/days?{range}", SecurityFixture.Json, ct))!;
+        token = await fixture.LoginAsync(client, member.Email!);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        var personalDays = (await client.GetFromJsonAsync<PersonalTimeDaysResponse>(
+            $"/api/v1/me/time-control/days?{range}", SecurityFixture.Json, ct))!;
+        foreach (var result in new[] { adminDays.Days, personalDays.Days })
+        {
+            var tasks = Assert.Single(result).MondayTasks;
+            Assert.Equal(urls.Length, tasks.Count);
+            Assert.Equal(urls[0], tasks[0].Url);
+            Assert.All(tasks.Skip(1), task => Assert.Null(task.Url));
+        }
+    }
+
+    [Fact]
     public async Task Today_pj_tasks_stop_at_cutoff_and_sum_to_day_total()
     {
         var ct = TestContext.Current.CancellationToken;
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
-        var now = DateTimeOffset.UtcNow;
+        // Keep every session inside a known business day, regardless of the wall clock.
+        var now = new DateTimeOffset(2026, 12, 11, 15, 0, 0, TimeSpan.Zero);
         var day = TimeAnalysisEngine.LocalDate(now);
-        if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return;
+        await using var factory = WithPanelClock(now);
         Guid personId;
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
@@ -51,7 +114,7 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             });
             await db.SaveChangesAsync(ct);
         }
-        using var client = fixture.Client();
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         var token = await fixture.LoginAsync(client, admin.Email!);
         client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
         var detail = (await client.GetFromJsonAsync<LimitsPanelDaysResponse>(
@@ -60,15 +123,18 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         var today = Assert.Single(detail.Days);
         Assert.Equal(2, today.MondayTasks.Count);
         Assert.All(today.MondayTasks, task => Assert.True(task.Running));
-        Assert.Contains(today.MondayTasks, task => task.EndedAt is null && task.DurationSeconds >= 1020);
+        Assert.Contains(today.MondayTasks, task => task.EndedAt is null && task.DurationSeconds == 1020);
         Assert.Equal(today.MondaySeconds, today.MondayTasks.Sum(x => x.DurationSeconds));
-        Assert.InRange(today.MondaySeconds!.Value, 2820, 2940);
+        Assert.Equal(2820, today.MondaySeconds);
     }
 
     [Fact]
     public async Task Empty_closed_clt_day_is_rest_in_panel_detail_and_personal_days()
     {
         var ct = TestContext.Current.CancellationToken;
+        var now = new DateTimeOffset(2026, 12, 11, 3, 44, 0, TimeSpan.Zero);
+        var today = TimeAnalysisEngine.LocalDate(now);
+        await using var factory = WithPanelClock(now);
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
         var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
         Guid personId;
@@ -88,9 +154,7 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             await db.SaveChangesAsync(ct);
             personId = person.Id;
         }
-        var day = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow).AddDays(-1);
-        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
-            day == new DateOnly(2026, 12, 8)) day = day.AddDays(-1);
+        var day = today.AddDays(-1);
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -105,7 +169,7 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             await db.SaveChangesAsync(ct);
         }
         var range = $"from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}";
-        using var adminClient = fixture.Client();
+        using var adminClient = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         var adminToken = await fixture.LoginAsync(adminClient, admin.Email!);
         adminClient.DefaultRequestHeaders.Authorization = new("Bearer", adminToken.AccessToken);
         var unknown = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
@@ -119,7 +183,7 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             {
                 OrganizationId = admin.OrganizationId!.Value, WorkforcePersonId = personId,
                 Source = ExternalWorkforceSource.VrMais, CoverageFrom = day, CoverageTo = day,
-                CompletedAt = DateTimeOffset.UtcNow
+                CompletedAt = now
             });
             await db.SaveChangesAsync(ct);
         }
@@ -135,6 +199,7 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             $"/api/v1/organization/time-control/limits-panel/{personId}/days?{range}", SecurityFixture.Json, ct))!;
         var rest = Assert.Single(detail.Days);
         Assert.Equal("folga", rest.Status);
+        Assert.False(rest.Partial);
         Assert.False(rest.Counted);
         Assert.Null(rest.DeltaSeconds);
         Assert.Equal(0, rest.VrSeconds);
@@ -145,16 +210,13 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
         Assert.Equal(0, preview.RecipientCount);
         Assert.Equal("sem_problema", Assert.Single(preview.Excluded).Reason);
 
-        using var memberClient = fixture.Client();
+        using var memberClient = factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         var memberToken = await fixture.LoginAsync(memberClient, member.Email!);
         memberClient.DefaultRequestHeaders.Authorization = new("Bearer", memberToken.AccessToken);
         var personal = (await memberClient.GetFromJsonAsync<PersonalTimeDaysResponse>(
             $"/api/v1/me/time-control/days?{range}", SecurityFixture.Json, ct))!;
         Assert.Equal("folga", Assert.Single(personal.Days).Status);
 
-        var today = TimeAnalysisEngine.LocalDate(DateTimeOffset.UtcNow);
-        if (today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || today == new DateOnly(2026, 12, 8))
-            return;
         var todayRange = $"from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}";
         var beforeCoverage = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
             $"/api/v1/organization/time-control/limits-panel/{personId}/days?{todayRange}", SecurityFixture.Json, ct))!;
@@ -166,16 +228,44 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             {
                 OrganizationId = admin.OrganizationId!.Value, WorkforcePersonId = personId,
                 Source = ExternalWorkforceSource.VrMais, CoverageFrom = today, CoverageTo = today,
-                CompletedAt = DateTimeOffset.UtcNow
+                CompletedAt = now
             });
             await db.SaveChangesAsync(ct);
         }
         var afterCoverage = (await adminClient.GetFromJsonAsync<LimitsPanelDaysResponse>(
             $"/api/v1/organization/time-control/limits-panel/{personId}/days?{todayRange}", SecurityFixture.Json, ct))!;
-        var todayRest = Assert.Single(afterCoverage.Days);
-        Assert.Equal("folga", todayRest.Status);
-        Assert.True(todayRest.Partial);
-        Assert.Equal(0, todayRest.VrSeconds);
+        var todayOpen = Assert.Single(afterCoverage.Days);
+        Assert.Equal("incomplete", todayOpen.Status);
+        Assert.True(todayOpen.Partial);
+        Assert.False(todayOpen.Counted);
+        Assert.Null(todayOpen.DeltaSeconds);
+        Assert.Equal(0, todayOpen.VrSeconds);
+        var personalToday = (await memberClient.GetFromJsonAsync<PersonalTimeDaysResponse>(
+            $"/api/v1/me/time-control/days?{todayRange}", SecurityFixture.Json, ct))!;
+        Assert.Equal("incomplete", Assert.Single(personalToday.Days).Status);
+    }
+
+    private WebApplicationFactory<Program> WithPanelClock(DateTimeOffset now) =>
+        fixture.Factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            // Fix only business calculations; authentication keeps its real UTC clock.
+            var clock = new FixedClock(now);
+            services.AddControllers().AddControllersAsServices();
+            services.RemoveAll<LimitsPanelController>();
+            services.AddScoped(provider => new LimitsPanelController(
+                provider.GetRequiredService<LimitsPanelService>(), clock));
+            services.RemoveAll<PersonalTimeDaysController>();
+            services.AddScoped(provider => new PersonalTimeDaysController(
+                provider.GetRequiredService<LimitsPanelService>(), clock));
+            services.RemoveAll<TimeNotificationDispatchesController>();
+            services.AddScoped(provider => new TimeNotificationDispatchesController(
+                provider.GetRequiredService<AppDbContext>(), clock,
+                provider.GetRequiredService<IAuditService>(), provider.GetRequiredService<LimitsPanelService>()));
+        }));
+
+    private sealed class FixedClock(DateTimeOffset now) : IClock
+    {
+        public DateTimeOffset UtcNow => now.ToUniversalTime();
     }
 
     [Fact]

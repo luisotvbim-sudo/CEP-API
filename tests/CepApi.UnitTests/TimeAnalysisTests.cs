@@ -5,6 +5,27 @@ namespace CepApi.UnitTests;
 public sealed class TimeAnalysisTests
 {
     [Theory]
+    [InlineData("https://example.monday.com/boards/123/pulses/456", "https://example.monday.com/boards/123/pulses/456")]
+    [InlineData("HTTPS://example.monday.com/boards/123", "HTTPS://example.monday.com/boards/123")]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("http://example.monday.com/boards/123", null)]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData("file:///C:/task", null)]
+    [InlineData("/boards/123", null)]
+    [InlineData("https://", null)]
+    [InlineData("https://invalid host/task", null)]
+    public void Monday_sessions_only_expose_absolute_https_task_links(string? url, string? expected)
+    {
+        var row = Monday("08:00", "09:00");
+        row.Url = url;
+        var task = Assert.Single(TimeAnalysisEngine.MondaySessions(row.WorkDate,
+            DateTimeOffset.Parse("2026-09-23T10:00:00-03:00"), [row]));
+        Assert.Equal(expected, task.Url);
+        Assert.Equal(3600, task.DurationSeconds);
+    }
+
+    [Theory]
     [InlineData("2026-02-14T15:00:00Z", "2026-02-01", "2026-02-14")]
     [InlineData("2026-02-15T15:00:00Z", "2026-02-15", "2026-02-15")]
     [InlineData("2028-02-29T15:00:00Z", "2028-02-15", "2028-02-29")]

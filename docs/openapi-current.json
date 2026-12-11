@@ -4261,6 +4261,10 @@
           },
           "running": {
             "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -4361,6 +4365,9 @@
         "additionalProperties": false
       },
       "LimitsPanelResponse": {
+        "required": [
+          "summary"
+        ],
         "type": "object",
         "properties": {
           "from": {
@@ -4402,7 +4409,83 @@
             },
             "nullable": true
           },
+          "summary": {
+            "$ref": "#/components/schemas/LimitsPanelSummaryResponse"
+          },
           "naoAjustadas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LimitsPanelSummaryResponse": {
+        "required": [
+          "mondaySeconds",
+          "vrSeconds",
+          "metaSeconds",
+          "deltaSeconds",
+          "absoluteDivergenceSeconds",
+          "personDays",
+          "mondayDays",
+          "vrDays",
+          "metaDays",
+          "comparableDays",
+          "nonComparableDays",
+          "aboveToleranceDays"
+        ],
+        "type": "object",
+        "properties": {
+          "mondaySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "vrSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "metaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "deltaSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "absoluteDivergenceSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "personDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mondayDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vrDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "metaDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "comparableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nonComparableDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "aboveToleranceDays": {
             "type": "integer",
             "format": "int32"
           }

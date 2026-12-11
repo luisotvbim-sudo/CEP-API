@@ -41,9 +41,9 @@ public sealed class PersonalTimeRefreshController(AppDbContext db, IClock clock,
         deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(options.Value.PersonalRefreshTimeoutSeconds, 1, 600)));
         try
         {
-            var days = options.Value.PersonalRefreshIncludeYesterday ? 2 : 1;
+            // The synchronization service always includes the previous business day as well.
             var batch = await sync.SynchronizeAsync(organizationId, CurrentUserId, false,
-                [CurrentUserId], deadline.Token, days);
+                [CurrentUserId], deadline.Token, days: 1);
             return Ok(WorkforceDirectoryController.ToResponse(batch));
         }
         catch (ExternalDirectoryException error) when (error.Code == "sync_already_running")

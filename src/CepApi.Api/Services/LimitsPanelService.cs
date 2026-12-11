@@ -114,6 +114,7 @@ public sealed class LimitsPanelService(AppDbContext db)
         await transaction.CommitAsync(cancellationToken);
 
         var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
+        var personDays = new List<TimeAnalysisDay>();
         var rows = people.Select(person =>
         {
             var personRecords = EffectiveRecords(person,
@@ -123,6 +124,7 @@ public sealed class LimitsPanelService(AppDbContext db)
             var days = TimeAnalysisEngine.SummarizeImportedDays(from, to, now, settings.ToleranceMinutes,
                 personRecords, type, holidays, settings.Rules(), useStoredToday: true,
                 vrCovered: Covered(coverage, person.Id));
+            personDays.AddRange(days);
             var total = TimeAnalysisEngine.Aggregate(from, to, now, settings.Rules(), days);
             return new LimitsPanelPersonResponse(person.Id, person.DisplayName, total.MondaySeconds,
                 type == EmploymentType.Clt ? total.VrSeconds : null,
@@ -137,6 +139,7 @@ public sealed class LimitsPanelService(AppDbContext db)
         return new(from, to, type, settings.LimiteIndice, rows.Length,
             rows.Count(x => x.AcimaSaldo), rows.Count(x => x.AcimaDivergencia),
             records.Count == 0 ? null : records.Max(x => x.LastSyncedAt), sorted,
+            LimitsPanelSummaryResponse.From(TimeAnalysisEngine.SummarizeSelection(personDays, type)),
             rows.Sum(x => x.NaoAjustadas));
     }
 
@@ -164,7 +167,7 @@ public sealed class LimitsPanelService(AppDbContext db)
                 var dayRecords = byDay[day.Day];
                 var tasks = TimeAnalysisEngine.MondaySessions(day.Day, now, dayRecords)
                     .Select(x => new LimitsPanelMondayTask(x.Title, x.DurationSeconds,
-                        x.StartedAt, x.EndedAt, x.Running)).ToArray();
+                        x.StartedAt, x.EndedAt, x.Running, x.Url)).ToArray();
                 return new LimitsPanelDayResponse(day.Day, day.Status, day.Partial, day.Counted,
                     day.MondaySeconds, day.VrSeconds, type == EmploymentType.Pj ? day.BaseSeconds : null,
                     day.DeltaSeconds, day.Issues, tasks,

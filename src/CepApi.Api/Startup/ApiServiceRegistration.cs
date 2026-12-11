@@ -46,6 +46,7 @@ internal static class ApiServiceRegistration
             options.OperationFilter<OrganizationScopeOperationFilter>();
             options.SchemaFilter<PowerActionSchemaFilter>();
             options.SchemaFilter<PersonalOverviewSchemaFilter>();
+            options.SchemaFilter<LimitsPanelSchemaFilter>();
             options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
                 Name = "Authorization",

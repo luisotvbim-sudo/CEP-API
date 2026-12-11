@@ -11,10 +11,20 @@ public sealed record LimitsPanelPersonResponse(Guid Id, string Name, long? Monda
 public sealed record LimitsPanelResponse(DateOnly From, DateOnly To, EmploymentType Type,
     decimal LimiteIndice, int QuantidadeColaboradores, int AcimaSaldo, int AcimaDivergencia,
     DateTimeOffset? AtualizadoEm, IReadOnlyList<LimitsPanelPersonResponse> People,
-    int NaoAjustadas = 0);
+    LimitsPanelSummaryResponse Summary, int NaoAjustadas = 0);
+
+public sealed record LimitsPanelSummaryResponse(long? MondaySeconds, long? VrSeconds, long? MetaSeconds,
+    long? DeltaSeconds, long? AbsoluteDivergenceSeconds, int PersonDays, int MondayDays,
+    int VrDays, int MetaDays, int ComparableDays, int NonComparableDays, int AboveToleranceDays)
+{
+    public static LimitsPanelSummaryResponse From(TimeSelectionSummary summary) => new(
+        summary.MondaySeconds, summary.VrSeconds, summary.MetaSeconds, summary.DeltaSeconds,
+        summary.AbsoluteDivergenceSeconds, summary.PersonDays, summary.MondayDays, summary.VrDays,
+        summary.MetaDays, summary.ComparableDays, summary.NonComparableDays, summary.AboveToleranceDays);
+}
 
 public sealed record LimitsPanelMondayTask(string? Title, int? DurationSeconds,
-    DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, bool Running);
+    DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, bool Running, string? Url = null);
 
 public sealed record LimitsPanelVrPunches(IReadOnlyList<TimeOnly>? Punches,
     long? DurationSeconds, IReadOnlyList<LimitsPanelPunch>? Details = null);

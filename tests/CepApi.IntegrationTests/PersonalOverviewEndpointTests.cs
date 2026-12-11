@@ -55,6 +55,7 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
         Assert.Contains("no-store", response.Headers.CacheControl!.ToString());
         Assert.Equal(4, value.Periods.Count);
         Assert.Equal(3600 + delta, Assert.Single(value.MondayTasks).DurationSeconds);
+        Assert.Equal("https://example.monday.com/boards/123/pulses/456", Assert.Single(value.MondayTasks).Url);
         if (!failedVr)
             Assert.Equal(value.Analysis!.MondaySeconds, value.MondayTasks.Sum(x => x.DurationSeconds));
         if (failedVr)
@@ -146,7 +147,8 @@ public sealed class PersonalOverviewEndpointTests(SecurityFixture fixture) : ICl
                 var start = TimeAnalysisEngine.StartOfDay(day).AddHours(8);
                 rows.Add(source == ExternalWorkforceSource.Monday
                     ? new(ids.Single(), "m-" + day, day, start, running ? null : start.AddSeconds(3600 + delta),
-                        running ? null : 3600 + delta, running ? "running" : "closed", null, null, null)
+                        running ? null : 3600 + delta, running ? "running" : "closed", null,
+                        "https://example.monday.com/boards/123/pulses/456", null)
                     : new(ids.Single(), "v-" + day, day, null, null, 3600, "reported", null, null, "{\"timeCards\":[\"08:00\",\"09:00\"]}"));
                 rows.Add(new("foreign", "foreign-" + day, day, start, start.AddHours(20), 99999, "closed", null, null, null));
             }

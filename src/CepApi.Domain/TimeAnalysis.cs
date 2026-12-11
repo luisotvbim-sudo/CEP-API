@@ -20,7 +20,7 @@ public sealed record TimeAnalysisDay(DateOnly Day, long? VrSeconds, long? Monday
     public long? BaseSeconds { get; init; }
 }
 public sealed record TimeAnalysisMondaySession(string? Title, int DurationSeconds,
-    DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Running);
+    DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Running, string? Url = null);
 public sealed record TimeAnalysisResult(DateOnly From, DateOnly To, DateTimeOffset Cutoff,
     int ToleranceMinutes, IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds,
     long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues)
@@ -64,9 +64,15 @@ public static class TimeAnalysisEngine
                     (x.Started > start ? x.Started : start)).TotalSeconds),
                 x.Record.StartedAt!.Value,
                 x.Record.EndedAt is null ? null : x.Stopped < end ? x.Stopped : end,
-                x.Record.EndedAt is null || x.Record.EndedAt > cutoff || x.Record.State == "running"))
+                x.Record.EndedAt is null || x.Record.EndedAt > cutoff || x.Record.State == "running",
+                HttpsUrl(x.Record.Url)))
             .ToArray();
     }
+
+    private static string? HttpsUrl(string? value) =>
+        value is not null && value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? value : null;
     /// <summary>Summarizes stored history, without treating absent imports as zero or
     /// extending a stored running timer up to the time of the query. This is not a
     /// fresh source consultation and does not certify synchronization coverage.</summary>
@@ -137,8 +143,22 @@ public static class TimeAnalysisEngine
             issues.Add("incomplete");
         if (monday is null || employmentType == EmploymentType.Clt && hasVr && vr is null) issues.Add("incomplete");
         return Classify(result.Day, vr, monday, result.Partial, issues, employmentType, rules,
-            mondayRows.Length > 0, hasVr);
+            mondayRows.Length > 0, hasVr, HasVrActivity(vrRows));
     }
+
+    private static bool HasVrActivity(IEnumerable<WorkforceTimeRecord> rows) => rows.Any(row =>
+    {
+        if (row.DurationSeconds is > 0) return true;
+        if (row.DetailsJson is null) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(row.DetailsJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("timeCards", out var cards) &&
+                cards.ValueKind == JsonValueKind.Array && cards.GetArrayLength() > 0;
+        }
+        catch (JsonException) { return false; }
+    });
 
     private static bool IsMissingWithoutPunches(WorkforceTimeRecord row)
     {
@@ -228,6 +248,27 @@ public static class TimeAnalysisEngine
             saldoPercent > limiteIndice, divergencePercent > limiteIndice);
     }
 
+    /// <summary>Uses the same effective days as the panel, retaining known source hours even
+    /// when the other source is unavailable. Rest days and calendar exclusions do not count.</summary>
+    public static TimeSelectionSummary SummarizeSelection(IEnumerable<TimeAnalysisDay> personDays,
+        EmploymentType employmentType)
+    {
+        var days = personDays.Where(x => x.Status != "folga").ToArray();
+        var monday = days.Where(x => x.MondaySeconds.HasValue).ToArray();
+        var vr = employmentType == EmploymentType.Clt
+            ? days.Where(x => x.VrSeconds.HasValue).ToArray() : [];
+        var meta = employmentType == EmploymentType.Pj
+            ? days.Where(x => x.BaseSeconds.HasValue).ToArray() : [];
+        var comparable = days.Where(x => x.Counted && x.DeltaSeconds.HasValue).ToArray();
+        return new(monday.Length == 0 ? null : monday.Sum(x => x.MondaySeconds!.Value),
+            vr.Length == 0 ? null : vr.Sum(x => x.VrSeconds!.Value),
+            meta.Length == 0 ? null : meta.Sum(x => x.BaseSeconds!.Value),
+            comparable.Length == 0 ? null : comparable.Sum(x => x.DeltaSeconds!.Value),
+            comparable.Length == 0 ? null : comparable.Sum(x => Math.Abs(x.DeltaSeconds!.Value)),
+            days.Length, monday.Length, vr.Length, meta.Length, comparable.Length,
+            days.Length - comparable.Length, comparable.Count(x => x.Issues.Contains("above_tolerance")));
+    }
+
     private static bool IsWeekday(DateOnly day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
     private static DateOnly PreviousWeekday(DateOnly today)
     {
@@ -291,15 +332,19 @@ public static class TimeAnalysisEngine
             }
             if (!sourcesComplete) { vr = null; monday = null; issues.Add("incomplete"); }
             days.Add(Classify(day, vr, monday, partial, issues, employmentType, rules,
-                mondayRows.Any(x => x.WorkDate == day), vrRows.Length > 0));
+                mondayRows.Any(x => x.WorkDate == day), vrRows.Length > 0, HasVrActivity(vrRows)));
         }
         return days;
     }
 
     private static TimeAnalysisDay Classify(DateOnly day, long? vr, long? monday, bool partial,
         HashSet<string> issues, EmploymentType employmentType, TimeAnalysisRules rules,
-        bool hasMonday, bool hasVr)
+        bool hasMonday, bool hasVr, bool hasVrActivity)
     {
+        // An empty current day is still awaiting activity, even when a complete source read
+        // explicitly reports zero. Neither CLT comparison nor the PJ daily target is settled.
+        if (partial && !hasMonday && (employmentType == EmploymentType.Pj || !hasVrActivity))
+            issues.Add("incomplete");
         var invalid = issues.Contains("odd_punches") || issues.Contains("running_timer") || issues.Contains("incomplete");
         string status;
         long? basis = null;

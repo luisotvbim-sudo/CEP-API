@@ -52,11 +52,11 @@ public sealed class PersonalOverviewService(AppDbContext db, IClock clock, Fresh
                     OrganizationId = organizationId, ExternalIdentityId = person.MondayIdentityId,
                     Source = ExternalWorkforceSource.Monday, ExternalKey = x.ExternalKey, WorkDate = x.WorkDate,
                     StartedAt = x.StartedAt, EndedAt = x.EndedAt, DurationSeconds = x.DurationSeconds,
-                    State = x.State, Title = x.Title, LastSyncedAt = cutoff
+                    State = x.State, Title = x.Title, Url = x.Url, LastSyncedAt = cutoff
                 });
             liveTasks = TimeAnalysisEngine.MondaySessions(window.From, cutoff, mondayRecords)
                 .Select(x => new LimitsPanelMondayTask(x.Title, x.DurationSeconds,
-                    x.StartedAt, x.EndedAt, x.Running)).ToArray();
+                    x.StartedAt, x.EndedAt, x.Running, x.Url)).ToArray();
         }
         return PersonalOverviewProjection.FromAnalysis(period, result, sourceDays)
             with { MondayTasks = liveTasks };

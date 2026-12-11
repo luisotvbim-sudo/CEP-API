@@ -316,6 +316,85 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
             x.OrganizationId == owner.OrganizationId, Ct));
     }
 
+    [Theory]
+    [InlineData(false, "2026-12-11T03:44:00Z", "2026-12-10")]
+    [InlineData(false, "2026-12-14T03:44:00Z", "2026-12-11")]
+    [InlineData(false, "2026-12-09T03:44:00Z", "2026-12-07")]
+    [InlineData(true, "2026-12-09T10:00:20Z", "2026-12-07")]
+    public async Task Personal_refresh_and_first_automatic_slot_reprocess_previous_business_day(
+        bool automatic, string nowText, string previousText)
+    {
+        var owner = await fixture.CreateUserAsync();
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var clock = new TestClock { UtcNow = DateTimeOffset.Parse(nowText) };
+        var today = TimeControlCalendar.Today(clock.UtcNow);
+        var previous = DateOnly.Parse(previousText);
+        var person = new WorkforcePerson
+        {
+            OrganizationId = owner.OrganizationId!.Value, UserId = owner.Id,
+            DisplayName = "member", Email = owner.Email!, CreatedByUserId = owner.Id,
+            MondayIdentity = new() { OrganizationId = owner.OrganizationId.Value,
+                Source = ExternalWorkforceSource.Monday, ExternalId = "42", DisplayName = "member" },
+            VrMaisIdentity = new() { OrganizationId = owner.OrganizationId.Value,
+                Source = ExternalWorkforceSource.VrMais, ExternalId = "42", DisplayName = "member" }
+        };
+        db.WorkforcePeople.Add(person);
+        var oldSnapshot = new WorkforceTimeRecord
+        {
+            OrganizationId = owner.OrganizationId.Value, Source = ExternalWorkforceSource.VrMais,
+            ExternalIdentity = person.VrMaisIdentity, ExternalKey = "record:42", WorkDate = previous,
+            State = "unrecognized", DurationSeconds = null,
+            DetailsJson = "{\"timeCards\":[\"08:45:00\",\"12:33:00\",\"13:39:00\",\"18:14:00\"]}",
+            LastSyncedAt = TimeAnalysisEngine.StartOfDay(previous).AddHours(22).AddMinutes(18)
+        };
+        db.WorkforceTimeRecords.Add(oldSnapshot);
+        await db.SaveChangesAsync(Ct);
+        var originalId = oldSnapshot.Id;
+        var sources = Sources();
+        foreach (var source in sources)
+        {
+            source.RecordDate = previous;
+            source.DurationSeconds = 8 * 3600 + 23 * 60;
+        }
+        sources[1].State = "reported";
+        sources[1].DetailsJson = oldSnapshot.DetailsJson;
+
+        var slot = automatic ? WorkforceSyncSchedule.CurrentSlot(clock.UtcNow, new()) : null;
+        if (automatic) Assert.NotNull(slot);
+        var batch = await Service(db, clock, sources).SynchronizeAsync(owner.OrganizationId.Value,
+            automatic ? Guid.Empty : owner.Id, false, automatic ? null : [owner.Id], Ct,
+            days: automatic ? null : 1, automaticSlot: slot);
+
+        var expectedFrom = automatic ? today.AddDays(1 - WorkforceHistoryPolicy.ManualSyncDays) : previous;
+        Assert.Equal(WorkforceSyncStatus.Succeeded, batch.Status);
+        Assert.All(sources, source =>
+        {
+            Assert.Equal(expectedFrom, source.RequestedFrom);
+            Assert.Equal(today, source.RequestedTo);
+            Assert.Equal(["42"], source.RequestedIds);
+        });
+        Assert.All(batch.Sources, run =>
+        {
+            Assert.Equal(expectedFrom, run.CoverageFrom);
+            Assert.Equal(today, run.CoverageTo);
+        });
+        db.ChangeTracker.Clear();
+        var reprocessed = await db.WorkforceTimeRecords.SingleAsync(x => x.Id == originalId, Ct);
+        Assert.Equal("reported", reprocessed.State);
+        Assert.Equal(30180, reprocessed.DurationSeconds);
+        Assert.Equal(clock.UtcNow, reprocessed.LastSyncedAt);
+        Assert.False(reprocessed.IsRemoved);
+        var coverage = await db.WorkforceSyncPersonCoverages.Where(x => x.WorkforcePersonId == person.Id)
+            .ToArrayAsync(Ct);
+        Assert.Equal(2, coverage.Length);
+        Assert.All(coverage, entry =>
+        {
+            Assert.Equal(expectedFrom, entry.CoverageFrom);
+            Assert.Equal(today, entry.CoverageTo);
+        });
+    }
+
     [Fact]
     public async Task Persisted_pj_without_vr_is_synchronized_only_from_monday()
     {
@@ -531,10 +610,15 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         public bool EmitRecords { get; set; } = true;
         public string Title { get; set; } = "Original activity";
         public string? DetailsJson { get; set; }
+        public DateOnly? RecordDate { get; set; }
+        public string State { get; set; } = "closed";
+        public int DurationSeconds { get; set; } = 3600;
         public int TimeFetchCount { get; private set; }
         public Func<CancellationToken, Task>? WaitForTime { get; set; }
         public Func<CancellationToken, Task>? WaitForDirectory { get; set; }
         public string[] RequestedIds { get; private set; } = [];
+        public DateOnly? RequestedFrom { get; private set; }
+        public DateOnly? RequestedTo { get; private set; }
 
         public async Task<ExternalWorkforceDirectorySnapshot> FetchAsync(CancellationToken cancellationToken)
         {
@@ -547,12 +631,15 @@ public sealed class WorkforceSynchronizationTests(SecurityFixture fixture) : ICl
         {
             TimeFetchCount++;
             RequestedIds = ids.ToArray();
+            RequestedFrom = from;
+            RequestedTo = to;
             if (WaitForTime is not null) await WaitForTime(cancellationToken);
             if (TimeFails) throw new ExternalDirectoryException("test_time_failure", "Time source failed");
             return new ExternalWorkforceTimeSnapshot(from, to, EmitRecords
-                    ? ids.Select(id => new ExternalWorkforceTimeRecordSnapshot(id, $"record:{id}", to,
-                        TimeAnalysisEngine.StartOfDay(to).AddHours(9), TimeAnalysisEngine.StartOfDay(to).AddHours(10),
-                        3600, "closed", Title, null, DetailsJson)).ToArray() : [], TimeComplete);
+                    ? ids.Select(id => new ExternalWorkforceTimeRecordSnapshot(id, $"record:{id}", RecordDate ?? to,
+                        TimeAnalysisEngine.StartOfDay(RecordDate ?? to).AddHours(9),
+                        TimeAnalysisEngine.StartOfDay(RecordDate ?? to).AddHours(9).AddSeconds(DurationSeconds),
+                        DurationSeconds, State, Title, null, DetailsJson)).ToArray() : [], TimeComplete);
         }
     }
 }

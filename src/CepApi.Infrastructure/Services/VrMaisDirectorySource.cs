@@ -121,18 +121,18 @@ public sealed class VrMaisDirectorySource(
 
         var rows = new Dictionary<DateOnly, VrDay>();
         var groupCount = 0;
-        VisitGroups(data, rows, ref groupCount);
+        VisitGroups(data, rows, today, ref groupCount);
         if (groupCount > 1)
             throw new ExternalDirectoryException("vr_mais_ambiguous_report", "VR Mais returned more than one group for an employee.");
         // The work-day report can omit an in-progress day even after punches exist.
-        // Fill only that gap; a reported work-day row retains its existing semantics.
+        // Fill only that gap; an official work-day total remains authoritative.
         var complete = true;
         if (from <= today && today <= to && !rows.ContainsKey(today))
         {
             try
             {
                 var punches = await FetchCurrentTimeCardsAsync(baseUri, token, employeeId, today, cancellationToken);
-                if (punches.Length > 0) rows[today] = new VrDay(null, punches);
+                if (punches.Length > 0) rows[today] = new VrDay(ReadPairedDuration(punches).Duration, punches, true);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -158,7 +158,7 @@ public sealed class VrMaisDirectorySource(
                 continue;
             }
             result.Add(new ExternalWorkforceTimeRecordSnapshot(employeeId, externalKey, day, null, null,
-                row.DurationSeconds, row.DurationSeconds is null ? "unrecognized" : "reported", null, null,
+                row.DurationSeconds, row.InProgress ? "partial" : row.DurationSeconds is null ? "unrecognized" : "reported", null, null,
                 JsonSerializer.Serialize(new { timeCards = row.TimeCards })));
         }
         return (result, complete);
@@ -236,13 +236,13 @@ public sealed class VrMaisDirectorySource(
         }
     }
 
-    private static void VisitGroups(JsonElement groups, IDictionary<DateOnly, VrDay> rows, ref int groupCount)
+    private static void VisitGroups(JsonElement groups, IDictionary<DateOnly, VrDay> rows, DateOnly today, ref int groupCount)
     {
         foreach (var group in groups.EnumerateArray())
         {
             if (group.ValueKind == JsonValueKind.Array)
             {
-                VisitGroups(group, rows, ref groupCount);
+                VisitGroups(group, rows, today, ref groupCount);
                 continue;
             }
             if (group.ValueKind != JsonValueKind.Object || !group.TryGetProperty("data", out var data) ||
@@ -257,7 +257,11 @@ public sealed class VrMaisDirectorySource(
                     rows[day.Value] = new VrDay(null, []);
                     continue;
                 }
-                rows[day.Value] = new VrDay(ReadDuration(ReadString(row, "total_time")), ReadTimeCards(row));
+                var officialDuration = ReadDuration(ReadString(row, "total_time"));
+                var punches = ReadTimeCards(row);
+                var paired = ReadPairedDuration(punches);
+                rows[day.Value] = new VrDay(officialDuration ?? paired.Duration, punches,
+                    day == today && officialDuration is null && paired.Valid);
             }
         }
     }
@@ -274,7 +278,7 @@ public sealed class VrMaisDirectorySource(
     {
         if (value is null) return null;
         var parts = value.Trim().Split(':');
-        if (parts.Length is < 2 or > 3 || !int.TryParse(parts[0], out var hours) ||
+        if (parts.Length is < 2 or > 3 || !int.TryParse(parts[0], out var hours) || hours < 0 ||
             !int.TryParse(parts[1], out var minutes) || minutes is < 0 or > 59 ||
             parts.Length == 3 && (!int.TryParse(parts[2], out var seconds) || seconds is < 0 or > 59))
             return null;
@@ -288,8 +292,26 @@ public sealed class VrMaisDirectorySource(
         if (!row.TryGetProperty("time_cards", out var values) || values.ValueKind != JsonValueKind.Array) return [];
         return values.EnumerateArray().Select(value => value.ValueKind == JsonValueKind.String
                 ? value.GetString()
-                : ReadString(value, "csv_value"))
-            .Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!).ToArray();
+                : value.ValueKind == JsonValueKind.Object ? ReadString(value, "csv_value") : null)
+            .Select(value => value ?? string.Empty).ToArray();
+    }
+
+    private static (int? Duration, bool Valid) ReadPairedDuration(string[] punches)
+    {
+        var times = new List<TimeOnly>();
+        foreach (var punch in punches)
+        {
+            if (!TimeOnly.TryParseExact(punch, ["HH:mm", "HH:mm:ss"], CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var time) || times.Count > 0 && time <= times[^1])
+                return (null, false);
+            times.Add(time);
+        }
+        // An open entry has no persisted duration; the live domain calculation applies its cutoff.
+        if (times.Count == 0 || times.Count % 2 != 0) return (null, true);
+        var seconds = 0;
+        for (var index = 0; index < times.Count; index += 2)
+            seconds += (int)(times[index + 1] - times[index]).TotalSeconds;
+        return (seconds, true);
     }
 
     private static IEnumerable<(DateOnly From, DateOnly To)> SplitPeriod(DateOnly from, DateOnly to)
@@ -343,5 +365,5 @@ public sealed class VrMaisDirectorySource(
             !status.Equals("dismissed", StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record VrDay(int? DurationSeconds, string[] TimeCards);
+    private sealed record VrDay(int? DurationSeconds, string[] TimeCards, bool InProgress = false);
 }
