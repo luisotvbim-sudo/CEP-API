@@ -24,7 +24,8 @@ public sealed class PersonalOverviewContractTests
         Assert.Equal("period", Assert.Single(operation.GetProperty("parameters").EnumerateArray()).GetProperty("name").GetString());
         foreach (var code in new[] { "200", "400", "401", "403", "429", "503" }) Assert.True(operation.GetProperty("responses").TryGetProperty(code, out _));
         var schema = root.GetProperty("components").GetProperty("schemas").GetProperty("PersonalOverviewResponse");
-        Assert.Equal(7, schema.GetProperty("required").GetArrayLength());
+        Assert.Equal(8, schema.GetProperty("required").GetArrayLength());
+        Assert.True(schema.GetProperty("properties").TryGetProperty("mondayTasks", out _));
         Assert.True(schema.GetProperty("properties").GetProperty("analysis").GetProperty("nullable").GetBoolean());
     }
 }

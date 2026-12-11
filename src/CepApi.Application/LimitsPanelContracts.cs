@@ -32,7 +32,8 @@ public sealed record LimitsPanelDaysResponse(Guid PersonId, string Name, Employm
     IReadOnlyList<LimitsPanelDayResponse> Days);
 
 public sealed record PersonalWeekResponse(DateOnly From, DateOnly To, bool Partial,
-    long? MondaySeconds, long? VrSeconds, long? MetaSeconds, long? DeltaSeconds);
+    long? MondaySeconds, long? VrSeconds, long? MetaSeconds, long? DeltaSeconds,
+    bool IncludesToday);
 
 public sealed record PersonalTimeDaysResponse(Guid PersonId, EmploymentType Type,
     DateOnly From, DateOnly To, DateTimeOffset? AtualizadoEm,

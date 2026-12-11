@@ -57,8 +57,12 @@ public sealed class LimitsPanelService(AppDbContext db)
                 excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName, reason));
                 continue;
             }
-            var withinIndex = !(criterion == "saldo" ? Math.Abs(total.SaldoPercentual ?? 0) > settings.LimiteIndice :
-                total.AcimaDivergencia);
+            var withinIndex = !(criterion switch
+            {
+                "saldo" => Math.Abs(total.SaldoPercentual ?? 0) > settings.LimiteIndice,
+                "faltou_lancar" => total.DeltaSeconds < 0 && total.DiasForaDoLimite > 0,
+                _ => total.AcimaDivergencia
+            });
             if (personId.HasValue && withinIndex)
             {
                 excluded.Add(new PanelNoticeExcludedItem(person.Id, person.DisplayName,
@@ -158,15 +162,9 @@ public sealed class LimitsPanelService(AppDbContext db)
             records.Count == 0 ? null : records.Max(x => x.LastSyncedAt), days.Select(day =>
             {
                 var dayRecords = byDay[day.Day];
-                var tasks = dayRecords.Where(x => x.Source == ExternalWorkforceSource.Monday &&
-                        x.StartedAt <= now && x.EndedAt != null)
-                    .OrderBy(x => x.StartedAt).Select(x =>
-                    {
-                        var end = x.EndedAt < now ? x.EndedAt : now;
-                        return new LimitsPanelMondayTask(x.Title,
-                            (int)Math.Max(0, (end!.Value - x.StartedAt!.Value).TotalSeconds),
-                            x.StartedAt, end, x.State == "running" || x.EndedAt > now);
-                    }).ToArray();
+                var tasks = TimeAnalysisEngine.MondaySessions(day.Day, now, dayRecords)
+                    .Select(x => new LimitsPanelMondayTask(x.Title, x.DurationSeconds,
+                        x.StartedAt, x.EndedAt, x.Running)).ToArray();
                 return new LimitsPanelDayResponse(day.Day, day.Status, day.Partial, day.Counted,
                     day.MondaySeconds, day.VrSeconds, type == EmploymentType.Pj ? day.BaseSeconds : null,
                     day.DeltaSeconds, day.Issues, tasks,
@@ -206,7 +204,8 @@ public sealed class LimitsPanelService(AppDbContext db)
                 days.Any(x => x.Partial), week.MondaySeconds,
                 type == EmploymentType.Clt ? week.VrSeconds : null,
                 type == EmploymentType.Pj ? (long)settings.PjWeeklyHours * 3600 : null,
-                type == EmploymentType.Clt ? week.DeltaSeconds : null),
+                type == EmploymentType.Clt ? week.DeltaSeconds : null,
+                days.Any(x => x.Day == weekTo && x.Counted)),
             detail.Days.Where(x => x.Day >= from && x.Day <= to).ToArray());
     }
 

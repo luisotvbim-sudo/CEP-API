@@ -42,6 +42,13 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
                     WorkDate = day, State = "closed", StartedAt = start, EndedAt = start.AddHours(1),
                     DurationSeconds = 3600
                 });
+            db.Add(new WorkforceTimeRecord
+            {
+                OrganizationId = person.OrganizationId, ExternalIdentity = person.MondayIdentity,
+                Source = ExternalWorkforceSource.Monday, ExternalKey = Guid.NewGuid().ToString("N"),
+                WorkDate = day, State = "running", StartedAt = now.AddMinutes(-17),
+                EndedAt = null, DurationSeconds = null, Title = null
+            });
             await db.SaveChangesAsync(ct);
         }
         using var client = fixture.Client();
@@ -51,10 +58,11 @@ public sealed class LimitsPanelTests(SecurityFixture fixture) : IClassFixture<Se
             $"/api/v1/organization/time-control/limits-panel/{personId}/days?from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}",
             SecurityFixture.Json, ct))!;
         var today = Assert.Single(detail.Days);
-        var task = Assert.Single(today.MondayTasks);
-        Assert.True(task.Running);
+        Assert.Equal(2, today.MondayTasks.Count);
+        Assert.All(today.MondayTasks, task => Assert.True(task.Running));
+        Assert.Contains(today.MondayTasks, task => task.EndedAt is null && task.DurationSeconds >= 1020);
         Assert.Equal(today.MondaySeconds, today.MondayTasks.Sum(x => x.DurationSeconds));
-        Assert.InRange(today.MondaySeconds!.Value, 1800, 1900);
+        Assert.InRange(today.MondaySeconds!.Value, 2820, 2940);
     }
 
     [Fact]

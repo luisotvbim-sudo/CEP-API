@@ -69,6 +69,8 @@ public sealed class TimeNotificationDispatch
     public string ExcludedJson { get; set; } = "[]";
     public Guid? PanelPersonId { get; set; }
     public string? PanelCriterion { get; set; }
+    public DateOnly? PanelFrom { get; set; }
+    public DateOnly? PanelTo { get; set; }
     public string? ErrorCode { get; set; }
 }
 

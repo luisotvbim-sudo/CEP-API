@@ -10,7 +10,10 @@ public sealed record PersonalSourceDay(DateOnly Day, long? VrSeconds, long? Mond
 public sealed record PersonalOverviewResponse(AnalysisPeriod Period, DateTimeOffset Cutoff,
     IReadOnlyList<PersonalOverviewPeriod> Periods, PersonalOverviewStatus Status,
     TimeAnalysisResponse? Analysis, IReadOnlyList<PersonalOverviewDay> AttentionDays,
-    IReadOnlyList<PersonalSourceDay> AvailableSourceDays);
+    IReadOnlyList<PersonalSourceDay> AvailableSourceDays)
+{
+    public IReadOnlyList<LimitsPanelMondayTask> MondayTasks { get; init; } = [];
+}
 
 /// <summary>Projects the shared engine's evidence without inventing totals or a second tolerance rule.</summary>
 public static class PersonalOverviewProjection

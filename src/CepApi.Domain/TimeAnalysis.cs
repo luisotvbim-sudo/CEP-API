@@ -19,6 +19,8 @@ public sealed record TimeAnalysisDay(DateOnly Day, long? VrSeconds, long? Monday
     public bool Counted { get; init; }
     public long? BaseSeconds { get; init; }
 }
+public sealed record TimeAnalysisMondaySession(string? Title, int DurationSeconds,
+    DateTimeOffset StartedAt, DateTimeOffset? EndedAt, bool Running);
 public sealed record TimeAnalysisResult(DateOnly From, DateOnly To, DateTimeOffset Cutoff,
     int ToleranceMinutes, IReadOnlyList<TimeAnalysisDay> Days, long? VrSeconds,
     long? MondaySeconds, long? DeltaSeconds, long? AbsoluteDivergenceSeconds, bool HasIssues)
@@ -41,6 +43,30 @@ public sealed record TimeAnalysisResult(DateOnly From, DateOnly To, DateTimeOffs
 /// The caller supplies records for exactly one person and verifies source coverage/freshness.</summary>
 public static class TimeAnalysisEngine
 {
+    /// <summary>Projects the sessions contributing to a day's Monday total at the same cutoff.</summary>
+    public static IReadOnlyList<TimeAnalysisMondaySession> MondaySessions(DateOnly day,
+        DateTimeOffset cutoff, IEnumerable<WorkforceTimeRecord> records)
+    {
+        var start = StartOfDay(day);
+        var end = StartOfDay(day.AddDays(1));
+        if (end > cutoff) end = cutoff;
+        return records.Where(x => x.Source == ExternalWorkforceSource.Monday)
+            .GroupBy(x => (x.Source, x.ExternalIdentityId, x.ExternalKey))
+            .Select(group => group.MaxBy(x => x.LastSyncedAt)!)
+            .Where(x => !x.IsRemoved && x.StartedAt is not null &&
+                (x.EndedAt is not null || x.State == "running"))
+            .Select(x => new { Record = x, Started = x.StartedAt!.Value,
+                Stopped = x.EndedAt ?? cutoff })
+            .Where(x => x.Stopped >= x.Started && x.Started < end && x.Stopped > start)
+            .OrderBy(x => x.Started)
+            .Select(x => new TimeAnalysisMondaySession(x.Record.Title,
+                (int)Math.Max(0, ((x.Stopped < end ? x.Stopped : end) -
+                    (x.Started > start ? x.Started : start)).TotalSeconds),
+                x.Record.StartedAt!.Value,
+                x.Record.EndedAt is null ? null : x.Stopped < end ? x.Stopped : end,
+                x.Record.EndedAt is null || x.Record.EndedAt > cutoff || x.Record.State == "running"))
+            .ToArray();
+    }
     /// <summary>Summarizes stored history, without treating absent imports as zero or
     /// extending a stored running timer up to the time of the query. This is not a
     /// fresh source consultation and does not certify synchronization coverage.</summary>
@@ -91,18 +117,21 @@ public static class TimeAnalysisEngine
     {
         var mondayRows = records.Where(x => x.Source == ExternalWorkforceSource.Monday).ToArray();
         var vrRows = records.Where(x => x.Source == ExternalWorkforceSource.VrMais).ToArray();
-        var monday = mondayRows.Length == 0 ? 0 : mondayRows.Any(x => x.DurationSeconds is null or < 0 ||
-            x.EndedAt is null || x.State == "running") ? null : result.MondaySeconds;
+        var monday = mondayRows.Length == 0 ? 0 : mondayRows.Any(x =>
+            x.StartedAt is null || x.DurationSeconds is < 0 ||
+            (x.DurationSeconds is null && !(result.Partial && x.State == "running" && x.EndedAt is null)) ||
+            !result.Partial && (x.EndedAt is null || x.State == "running"))
+            ? null : result.MondaySeconds;
         var missingWithoutPunches = vrRows.Length == 1 && IsMissingWithoutPunches(vrRows[0]);
         var hasVr = vrRows.Length > 0 && !missingWithoutPunches;
         var covered = vrCovered?.Invoke(result.Day) == true;
         // Today's punches are a stored snapshot: never infer work after their last import.
         var vr = employmentType == EmploymentType.Pj ? null : !hasVr
             ? covered ? 0 : (long?)null : result.Partial
-            ? useStoredToday && vrRows.Length == 1 && vrRows[0].DurationSeconds is >= 0
-                ? vrRows[0].DurationSeconds : null
+            ? useStoredToday && vrRows.Length == 1
+                ? result.VrSeconds ?? (vrRows[0].DurationSeconds is >= 0 ? vrRows[0].DurationSeconds : null) : null
             : result.VrSeconds;
-        if (hasVr && vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
+        if (hasVr && !result.Partial && vrRows.Any(x => x.DurationSeconds is null or < 0)) vr = null;
         var issues = result.Issues.Where(x => x is not ("above_tolerance" or "incomplete")).ToHashSet();
         if (employmentType == EmploymentType.Clt && !hasVr && !covered)
             issues.Add("incomplete");

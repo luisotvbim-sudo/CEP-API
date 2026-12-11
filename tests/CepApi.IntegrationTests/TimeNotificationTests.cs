@@ -512,6 +512,32 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task Empty_individual_panel_dispatch_keeps_default_criterion_and_consulted_period()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var today = TimeAnalysisEngine.LocalDate(now);
+        if (today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) return;
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        var person = await Associate(member);
+        using var client = await Client(admin);
+        var request = new PanelNotificationRequest(Guid.NewGuid(), EmploymentType.Clt,
+            today, today, person.Id, null, null);
+        var response = await client.PostAsJsonAsync(DispatchRoute + "/panel-send", request,
+            SecurityFixture.Json, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sent = (await response.Content.ReadFromJsonAsync<PanelNoticeSendResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(0, sent.RecipientCount);
+        Assert.Equal("divergencia", sent.Criterion);
+        var history = (await client.GetFromJsonAsync<PagedResponse<TimeDispatchResponse>>(
+            DispatchRoute, SecurityFixture.Json, Ct))!;
+        var item = Assert.Single(history.Items, x => x.Id == sent.DispatchId);
+        Assert.Empty(item.Recipients);
+        Assert.Equal("divergencia", item.PanelCriterion);
+        Assert.Equal((today, today), (item.PanelFrom, item.PanelTo));
+    }
+
+    [Fact]
     public async Task Read_all_marks_only_own_notifications()
     {
         var owner = await fixture.CreateUserAsync();
@@ -567,6 +593,14 @@ public sealed class TimeNotificationTests(SecurityFixture fixture) : IClassFixtu
         Assert.Equal(new[] { member.DisplayName }, sent.RecipientNames);
         Assert.Equal("saldo", sent.Criterion);
         Assert.Equal((day, day), (sent.From, sent.To));
+        var limited = await client.PostAsJsonAsync(DispatchRoute + "/panel-send",
+            request with { RequestId = Guid.NewGuid() }, SecurityFixture.Json, Ct);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        using (var error = System.Text.Json.JsonDocument.Parse(await limited.Content.ReadAsStringAsync(Ct)))
+        {
+            Assert.Equal("limite_de_envios", error.RootElement.GetProperty("code").GetString());
+            Assert.True(error.RootElement.TryGetProperty("retryAt", out _));
+        }
         var history = (await client.GetFromJsonAsync<PagedResponse<TimeDispatchResponse>>(
             DispatchRoute, SecurityFixture.Json, Ct))!;
         var item = Assert.Single(history.Items, x => x.Id == sent.DispatchId);

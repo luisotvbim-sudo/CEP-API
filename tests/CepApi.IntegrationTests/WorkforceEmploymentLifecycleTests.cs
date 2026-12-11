@@ -15,6 +15,55 @@ public sealed class WorkforceEmploymentLifecycleTests(SecurityFixture fixture) :
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Removed_person_reactivates_same_account_and_invitation_reports_person_id()
+    {
+        var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
+        var member = await fixture.CreateUserAsync(organizationId: admin.OrganizationId);
+        Guid personId;
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var monday = new ExternalWorkforceIdentity { OrganizationId = admin.OrganizationId!.Value,
+                Source = ExternalWorkforceSource.Monday, ExternalId = Guid.NewGuid().ToString("N"), DisplayName = "Monday" };
+            var vr = new ExternalWorkforceIdentity { OrganizationId = admin.OrganizationId.Value,
+                Source = ExternalWorkforceSource.VrMais, ExternalId = Guid.NewGuid().ToString("N"), DisplayName = "VR" };
+            db.ExternalWorkforceIdentities.AddRange(monday, vr);
+            var person = new WorkforcePerson { OrganizationId = admin.OrganizationId.Value,
+                UserId = member.Id, DisplayName = member.DisplayName, Email = member.NormalizedEmail!,
+                MondayIdentity = monday, VrMaisIdentity = vr, CreatedByUserId = admin.Id };
+            db.WorkforcePeople.Add(person);
+            await db.SaveChangesAsync(Ct);
+            personId = person.Id;
+        }
+        using var client = fixture.Client();
+        var token = await fixture.LoginAsync(client, admin.Email!);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(People + "/" + personId, Ct)).StatusCode);
+        var removed = await client.PostAsJsonAsync(People + "/invitations",
+            new InviteWorkforcePersonRequest(member.Email!, member.DisplayName, Guid.NewGuid(), null, EmploymentType.Pj), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, removed.StatusCode);
+        using (var json = System.Text.Json.JsonDocument.Parse(await removed.Content.ReadAsStringAsync(Ct)))
+        {
+            Assert.Equal("pessoa_removida", json.RootElement.GetProperty("code").GetString());
+            Assert.Equal(personId, json.RootElement.GetProperty("personId").GetGuid());
+        }
+        var restored = await client.PostAsync(People + "/" + personId + "/reactivate", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        var response = (await restored.Content.ReadFromJsonAsync<WorkforcePersonResponse>(SecurityFixture.Json, Ct))!;
+        Assert.Equal(personId, response.Id);
+        Assert.Equal(member.Id, response.UserId);
+        Assert.Equal(EmploymentType.Clt, response.EmploymentType);
+        Assert.True(response.IsActive);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(People + "/" + personId + "/reactivate", null, Ct)).StatusCode);
+        await using var check = fixture.Factory.Services.CreateAsyncScope();
+        var dbCheck = check.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(UserStatus.Active, (await dbCheck.Users.SingleAsync(x => x.Id == member.Id, Ct)).Status);
+        Assert.Equal(1, await dbCheck.WorkforcePeople.CountAsync(x => x.UserId == member.Id, Ct));
+        var freshLogin = await fixture.LoginAsync(client, member.Email!);
+        Assert.False(string.IsNullOrWhiteSpace(freshLogin.AccessToken));
+    }
+
+    [Fact]
     public async Task Pj_clt_changes_and_removal_preserve_records_and_revoke_access()
     {
         var admin = await fixture.CreateUserAsync(UserRole.OrganizationAdmin);
@@ -103,6 +152,8 @@ public sealed class WorkforceEmploymentLifecycleTests(SecurityFixture fixture) :
             SecurityFixture.Json, Ct))!.People);
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync(People + "/invitations",
             new InviteWorkforcePersonRequest("replacement@example.test", "Replacement", mondayId, vrId, EmploymentType.Clt), Ct)).StatusCode);
+        var identityClaimed = await client.PostAsync(People + "/" + person.Id + "/reactivate", null, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, identityClaimed.StatusCode);
 
         await using (var scope = fixture.Factory.Services.CreateAsyncScope())
         {

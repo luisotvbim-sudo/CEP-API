@@ -1,5 +1,7 @@
 # Avisos de horas — T6
 
+T23: `panel-preview` e `panel-send` aceitam `faltou_lancar` além de `saldo` e `divergencia`; o primeiro seleciona saldo negativo com dia fora da tolerância. Quando `criterion` é omitido no envio individual, o valor efetivo gravado e devolvido é `divergencia`. Todo novo disparo do painel persiste `panelFrom`/`panelTo` inclusive se nenhum aviso for produzido; registros anteriores conservam os valores disponíveis no relatório do destinatário e podem ter critério nulo. O intervalo de um minuto entre envios da organização retorna 429 `limite_de_envios`, `retryAt` e `Retry-After`; a limitação por conta usa o mesmo código em `panel-send`. Um `requestId` repetido com o mesmo conteúdo continua idempotente. Migration `PersistPanelNoticePeriod` requer backup validado e janela de aplicação antes da API nova; o Front T24 deve consumir os campos e o erro estruturado.
+
 Esta branch integra T2–T6 e não representa produção. O cálculo permanece em `TimeAnalysisEngine`; o tipo CLT/PJ vem do cadastro persistido e as leituras de avisos filtram pessoas ativas. O envio automático nasce desligado em produção; `deploy/local/setup.ps1` o liga no ambiente local descartável.
 
 ## Agendas padrão
