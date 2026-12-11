@@ -9,14 +9,16 @@ QA independente identificou posteriormente JSON legado válido com raiz fora de 
 ## Validação executada
 
 - `dotnet build CEP-API.sln -m:1`: passou, zero avisos/erros.
-- `dotnet test tests/CepApi.UnitTests -m:1`: 170 testes aprovados após o endurecimento das raízes JSON (162 na primeira entrega).
+- `dotnet test tests/CepApi.UnitTests -m:1`: 192 testes aprovados após incorporar a QA independente (162 na primeira entrega; 170 após o endurecimento JSON).
 - `dotnet test tests/CepApi.IntegrationTests --filter 'FullyQualifiedName~Hours' -m:1`: 3 testes aprovados, PostgreSQL 17 via Testcontainers descartáveis.
-- `dotnet test tests/CepApi.IntegrationTests --no-build --no-restore -m:1`: 99 testes aprovados, incluindo isolamento, sessões, energia, notificações e projeções.
+- `dotnet test tests/CepApi.IntegrationTests -m:1`: 100 testes aprovados após incorporar a QA independente (99 na primeira entrega), incluindo isolamento, sessões, energia, notificações e projeções.
 - `dotnet ef migrations has-pending-model-changes --no-build --project src/CepApi.Infrastructure --startup-project src/CepApi.Api`: nenhuma mudança pendente.
 - `docs/openapi-current.json` regenerado por HTTP da API compilada isolada em localhost, trabalhadores de avisos/e-mail desabilitados; nenhuma dependência de dados produtivos para a geração. O serviço local foi encerrado após a captura.
 - `git diff --check`: passou.
 
 Regressões sintéticas cobrem limite exato de 7% sem arredondamento, compensação, base zero, VR oficial zero contribuindo à base agregada, lacuna com atividade, hoje, placeholder/zero vazio, perfil e conta inativos, batidas ímpares, bases distintas, escopo de time/organização, prévia/envio e anexo persistido.
+
+QA independente, em checkout próprio, validou 22 casos unitários e uma integração PostgreSQL sobre o produto `e5026f8aedf13c3e6bfaa0252179367f09e8aaa1`. Os testes foram incorporados no commit `fdeb20dea803dc4e9f2c9a7e31904bc3cc38609d` e as suites completas 192/100 foram repetidas com sucesso. Imagem local do produto: `cep-api:hours-data-correction-e5026f8`; commits posteriores de testes/documentação não alteram seu binário.
 
 ## Reprodução anonimizada
 
