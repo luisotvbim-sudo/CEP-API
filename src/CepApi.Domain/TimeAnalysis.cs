@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace CepApi.Domain;
 
-public enum AnalysisPeriod { Daily, Weekly, Sprint, PreviousDay }
+public enum AnalysisPeriod { Daily, Weekly, Sprint, PreviousDay, Custom }
 public sealed record AnalysisWindow(DateOnly From, DateOnly To, DateTimeOffset Cutoff);
 public sealed record TimeAnalysisDay(DateOnly Day, long? VrSeconds, long? MondaySeconds,
     long? DeltaSeconds, bool Partial, IReadOnlyList<string> Issues);
@@ -205,3 +205,4 @@ public static class TimeAnalysisEngine
         catch (JsonException) { return null; }
     }
 }
+
