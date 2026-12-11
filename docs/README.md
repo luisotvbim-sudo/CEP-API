@@ -1,5 +1,7 @@
 # Documentação atual — CEP-API
 
+- [Painel de Horas: percentuais de 7%, envio e rollback compatível](hours-percentage-panel.md).
+
 Entrada para retomada em qualquer computador. A base funcional da API publicada em 06/10/2026 foi `78a71e4c6d63e618a221dd9b14eb66328ec0efa2`; consulte a [evidência de publicação](RELEASE-API-2026-10-06.md) e confira separadamente qualquer alteração posterior. [README do projeto](../README.md) contém execução/validação e [AGENTS](../AGENTS.md) define as fronteiras de trabalho.
 
 ## Leia primeiro

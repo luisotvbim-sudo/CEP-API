@@ -25,6 +25,7 @@ internal static class ApiServiceRegistration
         builder.Services.AddScoped<OrganizationScopeService>();
         builder.Services.AddScoped<TimeControlAccessService>();
         builder.Services.AddScoped<HoursSummaryService>();
+        builder.Services.AddScoped<HoursPanelService>();
         builder.Services.AddControllers().AddJsonOptions(options =>
             options.JsonSerializerOptions.Converters.Add(
                 new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));

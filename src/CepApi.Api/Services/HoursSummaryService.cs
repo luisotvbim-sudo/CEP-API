@@ -37,7 +37,8 @@ public sealed class HoursSummaryService(AppDbContext db)
     private async Task<SummaryData?> LoadAsync(Guid organizationId, DateOnly from, DateOnly to,
         DateTimeOffset now, Guid? teamId, Guid? managerId, CancellationToken cancellationToken)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken) : null;
         var today = TimeAnalysisEngine.LocalDate(now);
         var activeTeams = db.WorkforceTeams.AsNoTracking().Where(x => x.OrganizationId == organizationId && x.IsActive);
         if (teamId is { } selected)
@@ -67,7 +68,7 @@ public sealed class HoursSummaryService(AppDbContext db)
                 x.EffectiveFrom <= today && (x.EffectiveTo == null || x.EffectiveTo >= from))
             .Select(x => new { x.TeamId, x.UserId, x.EffectiveFrom, x.EffectiveTo })
             .ToListAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
 
         var byIdentity = records.ToLookup(x => x.ExternalIdentityId);
         var summaries = people.Select(person =>
